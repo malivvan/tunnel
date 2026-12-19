@@ -86,7 +86,7 @@ func TestTunnelEchoPlainWebSocket(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(conn)
 		}
@@ -100,13 +100,13 @@ func TestTunnelEchoPlainWebSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 
 	st, err := tun.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	msg := []byte("ping over tunnel")
 	if _, err := st.Write(msg); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestTunnelProfilesWSS(t *testing.T) {
 						return
 					}
 					go func(c net.Conn) {
-						defer c.Close()
+						defer func() { _ = c.Close() }()
 						_, _ = io.Copy(c, c)
 					}(c)
 				}
@@ -145,12 +145,12 @@ func TestTunnelProfilesWSS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tun.Close()
+			defer func() { _ = tun.Close() }()
 			st, err := tun.Open()
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 			if _, err := st.Write([]byte("fingerprint")); err != nil {
 				t.Fatal(err)
 			}
@@ -174,7 +174,7 @@ func TestTunnelPSK(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(c)
 		}
@@ -187,12 +187,12 @@ func TestTunnelPSK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 	st, err := tun.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if _, err := st.Write([]byte("psk")); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestTunnelRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 	defer client.Stop()
 
 	// Multiple concurrent calls share one tunnel and one rpc stream.
@@ -279,7 +279,7 @@ func TestTunnelPSKMismatch(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(c)
 		}
@@ -292,12 +292,12 @@ func TestTunnelPSKMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 	st, err := tun.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	_ = st.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := st.Write([]byte("mismatch")); err == nil {
 		buf := make([]byte, 8)

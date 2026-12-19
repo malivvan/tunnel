@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 func rawTunnelPair(t *testing.T, cfg *Config, psk []byte) (*Tunnel, *Tunnel) {
@@ -217,7 +217,7 @@ func TestServerServeConnSimpleRWC(t *testing.T) {
 	cpipe, spipe := net.Pipe()
 	cfg := DefaultConfig()
 	srv := NewServer(WithServerConfig(cfg))
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 
 	go func() {
 		_ = srv.ServeConn(&simpleRWC{ReadWriteCloser: spipe})
@@ -225,7 +225,7 @@ func TestServerServeConnSimpleRWC(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws://example.test/", &websocket.DialOptions{
+	wsc, _, err := ws.Dial(ctx, "ws://example.test/", &ws.DialOptions{
 		NetDialContext: func(context.Context, string, string) (net.Conn, error) {
 			return NetConn(&simpleRWC{ReadWriteCloser: cpipe}), nil
 		},
@@ -233,7 +233,7 @@ func TestServerServeConnSimpleRWC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc := newWSPacketConn(ws)
+	pc := newWSPacketConn(wsc)
 	readKey, writeKey, err := clientHandshake(ctx, pc, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func TestServerServeConnSimpleRWC(t *testing.T) {
 	sc := newSecureConn(pc, readKey, writeKey, cfg.MaxMessageSize, nil, nil)
 	sess := newMuxSession(sc, cfg, true)
 	tun := &Tunnel{sess: sess, conn: sc}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 
 	accepted := make(chan net.Conn, 1)
 	go func() {
@@ -254,7 +254,7 @@ func TestServerServeConnSimpleRWC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	var sst net.Conn
 	select {
 	case sst = <-accepted:
@@ -277,7 +277,7 @@ func TestDialConnSimpleRWC(t *testing.T) {
 	cpipe, spipe := net.Pipe()
 	cfg := DefaultConfig()
 	srv := NewServer(WithServerConfig(cfg))
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	go func() {
 		_ = srv.ServeConn(&simpleRWC{ReadWriteCloser: spipe})
 	}()
@@ -289,7 +289,7 @@ func TestDialConnSimpleRWC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 
 	accepted := make(chan net.Conn, 1)
 	go func() {
@@ -302,7 +302,7 @@ func TestDialConnSimpleRWC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	var sst net.Conn
 	select {
 	case sst = <-accepted:

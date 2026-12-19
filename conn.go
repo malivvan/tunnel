@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/malivvan/tunnel/internal/compress"
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 // packetCloseTimeout bounds how long secureConn.Close waits for the transport
@@ -19,45 +19,45 @@ var packetCloseTimeout = time.Second
 
 var errUnexpectedMessage = errors.New("tunnel: unexpected websocket message type")
 
-// wsPacketConn adapts *websocket.Conn to packetConn.
+// wsPacketConn adapts *ws.Conn to packetConn.
 type wsPacketConn struct {
-	ws *websocket.Conn
+	conn *ws.Conn
 }
 
-func newWSPacketConn(ws *websocket.Conn) *wsPacketConn {
+func newWSPacketConn(conn *ws.Conn) *wsPacketConn {
 	// Bound a single WebSocket message so a peer cannot force the transport to
 	// allocate unbounded memory. maxRawPacketSize is the protocol-wide cap also
 	// enforced by the raw framing transport; the largest legitimate ciphertext
 	// (MaxMessageSize plaintext + 1 payload-flag byte + tag) fits well within it.
-	ws.SetReadLimit(maxRawPacketSize)
-	return &wsPacketConn{ws: ws}
+	conn.SetReadLimit(maxRawPacketSize)
+	return &wsPacketConn{conn: conn}
 }
 
 func (w *wsPacketConn) ReadPacket(ctx context.Context) ([]byte, error) {
-	typ, data, err := w.ws.Read(ctx)
+	typ, data, err := w.conn.Read(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, net.ErrClosed
 		}
-		switch websocket.CloseStatus(err) {
-		case websocket.StatusNormalClosure, websocket.StatusGoingAway:
+		switch ws.CloseStatus(err) {
+		case ws.StatusNormalClosure, ws.StatusGoingAway:
 			return nil, io.EOF
 		}
 		return nil, err
 	}
-	if typ != websocket.MessageBinary {
-		_ = w.ws.CloseNow()
+	if typ != ws.MessageBinary {
+		_ = w.conn.CloseNow()
 		return nil, fmt.Errorf("%w: %d", errUnexpectedMessage, typ)
 	}
 	return data, nil
 }
 
 func (w *wsPacketConn) WritePacket(ctx context.Context, p []byte) error {
-	return w.ws.Write(ctx, websocket.MessageBinary, p)
+	return w.conn.Write(ctx, ws.MessageBinary, p)
 }
 
 func (w *wsPacketConn) Close() error {
-	return w.ws.CloseNow()
+	return w.conn.CloseNow()
 }
 
 // secureConn adapts an encrypted packet connection to an io.ReadWriteCloser.

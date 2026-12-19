@@ -116,7 +116,6 @@ const minNonLiteralBlockSize = 16
 var (
 	u32Tables15 tablePool[[1 << 15]uint32]
 	u16Tables13 tablePool[[1 << 13]uint16]
-	u16Tables14 tablePool[[1 << 14]uint16]
 )
 
 type tablePool[T any] struct{ pool sync.Pool }
@@ -193,20 +192,4 @@ func encodeCopy2(dst []byte, offset, length int) int {
 	dst[3] = uint8(length)
 	dst[0] = 63<<2 | tagCopy2
 	return 6
-}
-
-func emitLiteralSizeN(n int) int {
-	if n == 0 {
-		return 0
-	}
-	switch {
-	case n <= 29:
-		return 1
-	case n <= 29+(1<<8):
-		return 2
-	case n <= 29+(1<<16):
-		return 3
-	default:
-		return 4
-	}
 }

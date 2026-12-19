@@ -9,8 +9,8 @@ import (
 	"hash"
 	"log"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
 	"github.com/malivvan/tunnel/internal/tls/internal/helper"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // Naming convention:
@@ -28,8 +28,6 @@ const (
 
 // TLS
 const (
-	extensionNextProtoNeg uint16 = 13172 // not IANA assigned. Removed by internal/tls since Nov 2019
-
 	tlsfpExtensionPadding                uint16 = 21
 	tlsfpExtensionCompressCertificate    uint16 = 27     // https://datatracker.ietf.org/doc/html/rfc8879#section-7.1
 	tlsfpExtensionApplicationSettings    uint16 = 17513  // not IANA assigned
@@ -764,24 +762,6 @@ func tlsfpMacSHA384(key []byte) hash.Hash {
 }
 
 var tlsfpSupportedCipherSuites []*cipherSuite
-var tlsfpSupportedGroups = []CurveID{
-	X25519,
-	CurveP256,
-	CurveP384,
-	CurveP521,
-	// FAKEFFDHE2048,
-	// FAKEFFDHE3072,
-}
-
-func isGroupSupported(id CurveID) bool {
-	for _, group := range tlsfpSupportedGroups {
-		if group == id {
-			return true
-		}
-	}
-
-	return false
-}
 
 func init() {
 	tlsfpSupportedCipherSuites = append(cipherSuites, []*cipherSuite{

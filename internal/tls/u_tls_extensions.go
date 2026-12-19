@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
 	"github.com/malivvan/tunnel/internal/tls/dicttls"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // ExtensionFromID returns a TLSExtension for the given extension ID.
@@ -768,7 +768,7 @@ func (e *ApplicationSettingsExtension) Len() int {
 }
 
 func (e *ApplicationSettingsExtension) Read(b []byte) (int, error) {
-	e.applicationSettingsExtension.codePoint = tlsfpExtensionApplicationSettings
+	e.codePoint = tlsfpExtensionApplicationSettings
 	return e.applicationSettingsExtension.Read(b, e.SupportedProtocols)
 }
 
@@ -806,7 +806,7 @@ func (e *ApplicationSettingsExtensionNew) Len() int {
 }
 
 func (e *ApplicationSettingsExtensionNew) Read(b []byte) (int, error) {
-	e.applicationSettingsExtension.codePoint = tlsfpExtensionApplicationSettingsNew
+	e.codePoint = tlsfpExtensionApplicationSettingsNew
 	return e.applicationSettingsExtension.Read(b, e.SupportedProtocols)
 }
 
@@ -1064,7 +1064,7 @@ func (e *TLSPaddingExtension) Update(clientHelloUnpaddedLen int) {
 	if e.GetPaddingLen != nil {
 		padLen, shouldPad := e.GetPaddingLen(clientHelloUnpaddedLen)
 
-		if e.WillPad == false {
+		if !e.WillPad {
 			e.WillPad = shouldPad
 		}
 

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // The marshalingFunction type is an adapter to allow the use of ordinary
@@ -2007,7 +2007,7 @@ type transcriptHash interface {
 func transcriptMsg(msg handshakeMessage, h transcriptHash) error {
 	if msgWithOrig, ok := msg.(handshakeMessageWithOriginalBytes); ok {
 		if orig := msgWithOrig.originalBytes(); orig != nil {
-			h.Write(msgWithOrig.originalBytes())
+			_, _ = h.Write(msgWithOrig.originalBytes())
 			return nil
 		}
 	}
@@ -2016,6 +2016,6 @@ func transcriptMsg(msg handshakeMessage, h transcriptHash) error {
 	if err != nil {
 		return err
 	}
-	h.Write(data)
+	_, _ = h.Write(data)
 	return nil
 }

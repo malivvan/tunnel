@@ -24,8 +24,8 @@ func newMuxPair(t *testing.T, cfg *Config) (*muxSession, *muxSession) {
 	client := newMuxSession(a, cfg, true)
 	server := newMuxSession(b, cfg, false)
 	t.Cleanup(func() {
-		client.Close()
-		server.Close()
+		_ = client.Close()
+		_ = server.Close()
 	})
 	return client, server
 }
@@ -101,7 +101,7 @@ func TestMuxConcurrentStreamsFlowControl(t *testing.T) {
 				return
 			}
 			go func(st *muxStream) {
-				defer st.Close()
+				defer func() { _ = st.Close() }()
 				if _, err := io.Copy(st, st); err != nil && !errors.Is(err, io.ErrClosedPipe) {
 					errCh <- err
 				}
@@ -121,7 +121,7 @@ func TestMuxConcurrentStreamsFlowControl(t *testing.T) {
 				errCh <- err
 				return
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 
 			payload := bytes.Repeat([]byte{seed}, size)
 			go func() {
@@ -264,7 +264,10 @@ func TestMuxSessionCloseUnblocks(t *testing.T) {
 	}
 	_ = client.Close()
 	select {
-	case <-readDone:
+	case err := <-readDone:
+		if err == nil {
+			t.Fatal("expected accept error")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("client AcceptStream did not unblock")
 	}
@@ -322,7 +325,7 @@ func TestMuxHeartbeatDetectsStalledTransport(t *testing.T) {
 	// The peer side never reads, so pings block on writes; timeout detection
 	// must still fire and close the session.
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	cfg := DefaultConfig()
 	cfg.KeepAliveInterval = 20 * time.Millisecond
 	cfg.KeepAliveTimeout = 60 * time.Millisecond

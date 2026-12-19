@@ -1,6 +1,6 @@
 //go:build amd64 || arm64
 
-package websocket
+package ws
 
 func mask(b []byte, key uint32) uint32 {
 	// TODO: Will enable in v1.9.0.

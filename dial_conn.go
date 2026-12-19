@@ -9,7 +9,7 @@ import (
 	"net"
 	"net/url"
 
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 // DialConn performs the WebSocket handshake and tunnel handshake over an
@@ -32,7 +32,7 @@ func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts 
 	}
 	nc := NetConn(conn)
 	profile := resolveProfile(cfg.profile)
-	wsOpts := &websocket.DialOptions{
+	wsOpts := &ws.DialOptions{
 		HTTPHeader:  buildHeaders(cfg, profile, u),
 		HeaderOrder: webSocketHeaderOrder(profile),
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -48,21 +48,21 @@ func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts 
 	if mcfg.HandshakeTimeout > 0 {
 		hsCtx, cancel = context.WithTimeout(ctx, mcfg.HandshakeTimeout)
 	}
-	ws, _, err := websocket.Dial(hsCtx, rawURL, wsOpts)
+	wsc, _, err := ws.Dial(hsCtx, rawURL, wsOpts)
 	if err != nil {
 		if cancel != nil {
 			cancel()
 		}
 		return nil, err
 	}
-	pc := newWSPacketConn(ws)
+	pc := newWSPacketConn(wsc)
 
 	readKey, writeKey, err := clientHandshake(hsCtx, pc, cfg.psk)
 	if cancel != nil {
 		cancel()
 	}
 	if err != nil {
-		_ = ws.CloseNow()
+		_ = wsc.CloseNow()
 		return nil, err
 	}
 

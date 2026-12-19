@@ -10,7 +10,7 @@ import (
 
 	"github.com/malivvan/tunnel/internal/profiles"
 	"github.com/malivvan/tunnel/internal/tls"
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 // Dial connects to a tunnel server at url (ws:// or wss://).
@@ -34,7 +34,7 @@ func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, erro
 	}
 
 	profile := resolveProfile(cfg.profile)
-	wsOpts := &websocket.DialOptions{
+	wsOpts := &ws.DialOptions{
 		HTTPHeader:        buildHeaders(cfg, profile, u),
 		HeaderOrder:       webSocketHeaderOrder(profile),
 		NetDialTLSContext: newTLSDialContext(cfg, profile),
@@ -45,21 +45,21 @@ func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, erro
 	if mcfg.HandshakeTimeout > 0 {
 		hsCtx, cancel = context.WithTimeout(ctx, mcfg.HandshakeTimeout)
 	}
-	ws, _, err := websocket.Dial(hsCtx, rawURL, wsOpts)
+	wsc, _, err := ws.Dial(hsCtx, rawURL, wsOpts)
 	if err != nil {
 		if cancel != nil {
 			cancel()
 		}
 		return nil, err
 	}
-	pc := newWSPacketConn(ws)
+	pc := newWSPacketConn(wsc)
 
 	readKey, writeKey, err := clientHandshake(hsCtx, pc, cfg.psk)
 	if cancel != nil {
 		cancel()
 	}
 	if err != nil {
-		_ = ws.CloseNow()
+		_ = wsc.CloseNow()
 		return nil, err
 	}
 
@@ -78,8 +78,8 @@ func resolveProfile(name string) profiles.ClientProfile {
 	return profiles.DefaultClientProfile
 }
 
-func buildHeaders(cfg *dialConfig, profile profiles.ClientProfile, u *url.URL) websocket.Header {
-	h := websocket.Header{}
+func buildHeaders(cfg *dialConfig, profile profiles.ClientProfile, u *url.URL) ws.Header {
+	h := ws.Header{}
 	h.Set("User-Agent", defaultUserAgent(profile.GetClientHelloStr()))
 	h.Set("Accept-Language", "en-US,en;q=0.9")
 	h.Set("Accept-Encoding", "identity")

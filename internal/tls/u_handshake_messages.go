@@ -1,7 +1,7 @@
 package tls
 
 import (
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // Only implemented client-side, for server certificates.
@@ -52,7 +52,6 @@ func (m *tlsfpCompressedCertificateMsg) unmarshal(data []byte) bool {
 type tlsfpEncryptedExtensionsMsgExtraFields struct {
 	applicationSettings          []byte
 	applicationSettingsCodepoint uint16
-	customExtension              []byte
 }
 
 func (m *encryptedExtensionsMsg) tlsfpUnmarshal(extension uint16, extData cryptobyte.String) bool {

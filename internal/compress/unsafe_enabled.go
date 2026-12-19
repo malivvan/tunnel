@@ -5,7 +5,6 @@
 package compress
 
 import (
-	"math/bits"
 	"unsafe"
 )
 
@@ -31,14 +30,6 @@ func load64(b []byte, i int) uint64 {
 	return *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
 
-func load256(b []byte, i int) [32]byte {
-	return *(*[32]byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
-}
-
-func store256(b []byte, idx int, v [32]byte) {
-	*(*[32]byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), idx)) = v
-}
-
 func store8(b []byte, idx int, v uint8) {
 	*(*uint8)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), idx)) = v
 }
@@ -51,43 +42,4 @@ func store16(b []byte, idx int, v uint16) {
 func store32(b []byte, idx int, v uint32) {
 	// binary.LittleEndian.PutUint32(b[idx:], v)
 	*(*uint32)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), idx)) = v
-}
-
-func tablePopulation(table []byte) (setBits, totalBits int) {
-	u64s := unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(table))), len(table)/8)
-	for _, v := range u64s {
-		setBits += bits.OnesCount64(v)
-	}
-	return setBits, len(table) * 8
-}
-
-func reduceTable(table []byte, origPopcount, maxReducedPopPct int) ([]byte, uint8) {
-	u64s := unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(table))), len(table)/8)
-	if origPopcount == 0 {
-		reductions := uint8(0)
-		for len(u64s)/2 >= 4 {
-			u64s = u64s[:len(u64s)/2]
-			reductions++
-		}
-		return table[:len(u64s)*8], reductions
-	}
-	reductions := uint8(0)
-	for len(u64s)/2 >= 4 {
-		half := len(u64s) / 2
-		lower := u64s[:half]
-		upper := u64s[half : half+half]
-		pop := 0
-		for i := range lower {
-			pop += bits.OnesCount64(lower[i] | upper[i])
-		}
-		if pop*100 > half*64*maxReducedPopPct {
-			break
-		}
-		for i := range lower {
-			lower[i] |= upper[i]
-		}
-		u64s = lower
-		reductions++
-	}
-	return table[:len(u64s)*8], reductions
 }

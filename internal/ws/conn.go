@@ -1,6 +1,6 @@
 //go:build !js
 
-package websocket
+package ws
 
 import (
 	"bufio"
@@ -118,7 +118,7 @@ func newConn(cfg connConfig) *Conn {
 	}
 
 	runtime.SetFinalizer(c, func(c *Conn) {
-		c.close()
+		_ = c.close()
 	})
 
 	return c
@@ -157,7 +157,7 @@ func (c *Conn) setupWriteTimeout(ctx context.Context) bool {
 
 	stop := context.AfterFunc(ctx, func() {
 		c.clearWriteTimeout()
-		c.close()
+		_ = c.close()
 	})
 	swapTimeoutStop(&c.writeTimeoutStop, &stop)
 	return true
@@ -174,7 +174,7 @@ func (c *Conn) setupReadTimeout(ctx context.Context) bool {
 
 	stop := context.AfterFunc(ctx, func() {
 		c.clearReadTimeout()
-		c.close()
+		_ = c.close()
 	})
 	swapTimeoutStop(&c.readTimeoutStop, &stop)
 	return true
@@ -249,15 +249,6 @@ func newMu(c *Conn) *mu {
 
 func (m *mu) forceLock() {
 	m.ch <- struct{}{}
-}
-
-func (m *mu) tryLock() bool {
-	select {
-	case m.ch <- struct{}{}:
-		return true
-	default:
-		return false
-	}
 }
 
 func (m *mu) lock(ctx context.Context) error {

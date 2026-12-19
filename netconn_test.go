@@ -16,7 +16,7 @@ type simpleRWC struct {
 
 func TestNetConnDynamicAdapter(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	nc := NetConn(&simpleRWC{ReadWriteCloser: a})
 	if nc == nil {
 		t.Fatal("nil conn")
@@ -62,7 +62,7 @@ func TestNetConnDynamicAdapter(t *testing.T) {
 
 func TestNetConnEmulatedReadDeadlineUnblocks(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	nc := NetConn(&simpleRWC{ReadWriteCloser: a})
 	_ = nc.SetReadDeadline(time.Now().Add(30 * time.Millisecond))
 	start := time.Now()
@@ -82,7 +82,7 @@ func TestNetConnEmulatedReadDeadlineUnblocks(t *testing.T) {
 
 func TestNetConnEmulatedWriteDeadlineUnblocks(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	nc := NetConn(&simpleRWC{ReadWriteCloser: a})
 	_ = nc.SetWriteDeadline(time.Now().Add(30 * time.Millisecond))
 	_, err := nc.Write([]byte("blocked"))
@@ -98,7 +98,7 @@ func TestNetConnEmulatedWriteDeadlineUnblocks(t *testing.T) {
 
 func TestNetConnCloseUnblocksRead(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	nc := NetConn(&simpleRWC{ReadWriteCloser: a})
 	done := make(chan error, 1)
 	go func() {
@@ -137,7 +137,7 @@ func (c *nativeDeadlineRWC) SetWriteDeadline(time.Time) error {
 
 func TestNetConnDelegatesAvailableMethods(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	raw := &nativeDeadlineRWC{simpleRWC: simpleRWC{ReadWriteCloser: a}}
 	nc := NetConn(raw)
 	if err := nc.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -154,7 +154,7 @@ func TestNetConnDelegatesAvailableMethods(t *testing.T) {
 
 func TestNetConnNativePassthrough(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	if got := NetConn(a); got != a {
 		t.Fatal("NetConn should return an existing net.Conn unchanged")
 	}
@@ -190,8 +190,8 @@ func (d *setDeadlineRWC) SetDeadline(time.Time) error {
 
 func TestNetConnAddressDelegationAndFallback(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 
 	raw := &addrRWC{simpleRWC: simpleRWC{ReadWriteCloser: a}, local: testAddr("l"), remote: testAddr("r")}
 	nc := NetConn(raw)
@@ -211,7 +211,7 @@ func TestNetConnAddressDelegationAndFallback(t *testing.T) {
 
 func TestNetConnSetDeadlineDelegation(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	raw := &setDeadlineRWC{simpleRWC: simpleRWC{ReadWriteCloser: a}}
 	nc := NetConn(raw)
 	if err := nc.SetDeadline(time.Now().Add(time.Second)); err != nil {
@@ -225,7 +225,7 @@ func TestNetConnSetDeadlineDelegation(t *testing.T) {
 
 func TestNetConnWriteDeadlineImmediateAndSuccess(t *testing.T) {
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	nc := NetConn(&simpleRWC{ReadWriteCloser: a})
 
 	if err := nc.SetWriteDeadline(time.Now().Add(-time.Second)); err != nil {

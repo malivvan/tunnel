@@ -12,7 +12,7 @@ import (
 
 	"github.com/malivvan/tunnel/internal/profiles"
 	"github.com/malivvan/tunnel/internal/tls"
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 type failAfterReader struct {
@@ -94,7 +94,7 @@ func TestWebSocketProfileFallbackBranches(t *testing.T) {
 }
 
 func TestServerCoverageBranches(t *testing.T) {
-	// websocket.Serve error branch.
+	// ws.Serve error branch.
 	srv := NewServer()
 	a, b := net.Pipe()
 	errCh := make(chan error, 1)
@@ -102,7 +102,7 @@ func TestServerCoverageBranches(t *testing.T) {
 	_, _ = b.Write([]byte("not an http request\r\n\r\n"))
 	_ = b.Close()
 	if err := <-errCh; err == nil {
-		t.Fatal("expected websocket.Serve error")
+		t.Fatal("expected ws.Serve error")
 	}
 
 	// Tunnel handshake error branch after a successful WebSocket upgrade.
@@ -112,7 +112,7 @@ func TestServerCoverageBranches(t *testing.T) {
 	go func() { errCh2 <- srv2.ServeConn(&simpleRWC{ReadWriteCloser: spipe}) }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws://example.test/", &websocket.DialOptions{
+	wsc, _, err := ws.Dial(ctx, "ws://example.test/", &ws.DialOptions{
 		NetDialContext: func(context.Context, string, string) (net.Conn, error) {
 			return NetConn(&simpleRWC{ReadWriteCloser: cpipe}), nil
 		},
@@ -120,13 +120,13 @@ func TestServerCoverageBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ws.Write(ctx, websocket.MessageBinary, []byte("bad-hello")); err != nil {
+	if err := wsc.Write(ctx, ws.MessageBinary, []byte("bad-hello")); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-errCh2; !errors.Is(err, errHandshake) {
 		t.Fatalf("ServeConn handshake error = %v", err)
 	}
-	_ = ws.CloseNow()
+	_ = wsc.CloseNow()
 
 	// registerTunnel after close.
 	closed := NewServer()
@@ -138,8 +138,8 @@ func TestServerCoverageBranches(t *testing.T) {
 	// deliverStream blocked on send, then server closes.
 	blocked := &Server{acceptCh: make(chan net.Conn), done: make(chan struct{})}
 	pa, pb := net.Pipe()
-	defer pa.Close()
-	defer pb.Close()
+	defer func() { _ = pa.Close() }()
+	defer func() { _ = pb.Close() }()
 	res := make(chan bool, 1)
 	go func() { res <- blocked.deliverStream(pa) }()
 	time.Sleep(10 * time.Millisecond)
@@ -151,7 +151,7 @@ func TestServerCoverageBranches(t *testing.T) {
 	// Close drains queued streams, including nil entries.
 	drain := NewServer()
 	da, db := net.Pipe()
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	drain.acceptCh <- da
 	drain.acceptCh <- nil
 	if err := drain.Close(); err != nil {
@@ -196,12 +196,12 @@ func TestServeConnDeliverStreamFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 	st, err := tun.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	// Give the server loop time to accept the stream and block in deliverStream.
 	time.Sleep(20 * time.Millisecond)
 	_ = srv.Close()
@@ -321,7 +321,7 @@ func TestMuxTimerLoopBranches(t *testing.T) {
 	cfg.KeepAliveInterval = 20 * time.Millisecond
 	cfg.KeepAliveTimeout = 20 * time.Millisecond
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	sess := newMuxSession(a, cfg, true)
 	select {
 	case <-sess.done:
@@ -358,8 +358,8 @@ func TestStreamWhiteBoxBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	sst := <-accepted
-	defer sst.Close()
-	defer st.Close()
+	defer func() { _ = sst.Close() }()
+	defer func() { _ = st.Close() }()
 	if err := st.SetReadDeadline(time.Now().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestNetConnCoverageBranches(t *testing.T) {
 
 	// SetDeadline propagates a read deadline error from the underlying value.
 	a2, b2 := net.Pipe()
-	defer b2.Close()
+	defer func() { _ = b2.Close() }()
 	want := errors.New("deadline error")
 	nc2 := NetConn(&errSetReadDeadlineRWC{simpleRWC: simpleRWC{ReadWriteCloser: a2}, err: want})
 	if err := nc2.SetDeadline(time.Now()); !errors.Is(err, want) {
@@ -481,7 +481,7 @@ func TestNetConnCoverageBranches(t *testing.T) {
 	// Expiring a read deadline immediately while a read is active closes the
 	// transport and unblocks the read.
 	a3, b3 := net.Pipe()
-	defer b3.Close()
+	defer func() { _ = b3.Close() }()
 	nc3 := NetConn(&simpleRWC{ReadWriteCloser: a3})
 	readDone := make(chan error, 1)
 	go func() {
@@ -503,7 +503,7 @@ func TestNetConnCoverageBranches(t *testing.T) {
 
 	// Same for a blocked write.
 	a4, b4 := net.Pipe()
-	defer b4.Close()
+	defer func() { _ = b4.Close() }()
 	nc4 := NetConn(&simpleRWC{ReadWriteCloser: a4})
 	writeDone := make(chan error, 1)
 	go func() {
@@ -570,7 +570,7 @@ func TestWSPacketConnNormalClose(t *testing.T) {
 	cws, sws := makeWSPair(t)
 	pc := newWSPacketConn(cws)
 	go func() {
-		_ = sws.Close(websocket.StatusNormalClosure, "")
+		_ = sws.Close(ws.StatusNormalClosure, "")
 	}()
 	_, err := pc.ReadPacket(context.Background())
 	if !errors.Is(err, io.EOF) {
@@ -584,7 +584,7 @@ func TestNewTLSDialContextAddressFallback(t *testing.T) {
 	if err != nil {
 		t.Skipf("unix listener unavailable: %v", err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		c, err := ln.Accept()
 		if err == nil {

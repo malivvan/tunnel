@@ -3168,42 +3168,26 @@ func (uconn *UConn) applyPresetByID(id ClientHelloID) (err error) {
 
 			if uconn.WithForceHttp1 {
 				for _, ext := range spec.Extensions {
-					switch ext.(type) {
+					switch ext := ext.(type) {
 					case *ALPNExtension:
-						alpnExt, ok := ext.(*ALPNExtension)
-						if !ok {
-							return fmt.Errorf("extension is not of type *ALPNExtension")
-						}
-
-						alpnExt.AlpnProtocols = []string{"http/1.1"}
+						ext.AlpnProtocols = []string{"http/1.1"}
 					}
 				}
 			}
 
 			if uconn.WithDisableHttp3 {
 				for _, ext := range spec.Extensions {
-					switch ext.(type) {
+					switch ext := ext.(type) {
 					case *ALPNExtension:
-						alpnExt, ok := ext.(*ALPNExtension)
-						if !ok {
-							return fmt.Errorf("extension is not of type *ALPNExtension")
-						}
-
-						if slices.Contains(alpnExt.AlpnProtocols, "h3") {
-							alpnExt.AlpnProtocols = removeFromSlice(alpnExt.AlpnProtocols, "h3")
+						if slices.Contains(ext.AlpnProtocols, "h3") {
+							ext.AlpnProtocols = removeFromSlice(ext.AlpnProtocols, "h3")
 						}
 					case *ApplicationSettingsExtension:
 					case *ApplicationSettingsExtensionNew:
-						alpsExt, ok := ext.(*ApplicationSettingsExtensionNew)
-						if !ok {
-							return fmt.Errorf("extension is not of type *ApplicationSettingsExtensionNew")
-						}
-
-						if slices.Contains(alpsExt.SupportedProtocols, "h3") {
-							alpsExt.SupportedProtocols = removeFromSlice(alpsExt.SupportedProtocols, "h3")
+						if slices.Contains(ext.SupportedProtocols, "h3") {
+							ext.SupportedProtocols = removeFromSlice(ext.SupportedProtocols, "h3")
 						}
 					}
-
 				}
 			}
 

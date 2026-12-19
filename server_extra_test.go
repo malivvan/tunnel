@@ -51,7 +51,7 @@ func TestServerInvalidConfig(t *testing.T) {
 		t.Fatal("expected config error from Accept")
 	}
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	if err := srv.ServeConn(&simpleRWC{ReadWriteCloser: a}); err == nil {
 		t.Fatal("expected config error from ServeConn")
 	}
@@ -92,7 +92,7 @@ func TestServerNilAndClosedPaths(t *testing.T) {
 		t.Fatalf("Serve after Close = %v", err)
 	}
 	a, b := net.Pipe()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	if err := srv.ServeConn(&simpleRWC{ReadWriteCloser: a}); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("ServeConn after Close = %v", err)
 	}
@@ -116,8 +116,8 @@ func TestServerCloseError(t *testing.T) {
 
 func TestServerDeliverStreamAfterClose(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	srv := NewServer()
 	_ = srv.Close()
 	if srv.deliverStream(a) {
@@ -136,7 +136,7 @@ func TestServerTunnelHandler(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(st)
 		}
@@ -237,7 +237,7 @@ func TestServerListenAndServe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	tun := waitDial(t, ctx, "ws://"+addr, WithConfig(cfg), WithHandshakeTimeout(2*time.Second))
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 
 	go func() {
 		for {
@@ -246,7 +246,7 @@ func TestServerListenAndServe(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(c)
 		}
@@ -360,7 +360,7 @@ func TestTunnelServeRPCAndAddr(t *testing.T) {
 	if rsp != "pong:x" {
 		t.Fatalf("got %q", rsp)
 	}
-	rpcServer.Stop()
+	_ = rpcServer.Stop()
 }
 
 func TestDialRPCErrorAndHandler(t *testing.T) {
@@ -386,7 +386,7 @@ func TestDialRPCErrorAndHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 	defer client.Stop()
 	var rsp string
 	if err := client.Call("Echo", "handler", &rsp, 3*time.Second); err != nil {

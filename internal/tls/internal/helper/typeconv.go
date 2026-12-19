@@ -3,7 +3,7 @@ package helper
 import (
 	"errors"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // Uint8to16 converts a slice of uint8 to a slice of uint16.

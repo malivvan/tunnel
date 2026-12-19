@@ -12,7 +12,7 @@ import (
 
 	"github.com/malivvan/tunnel/internal/profiles"
 	"github.com/malivvan/tunnel/internal/tls"
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 func TestDefaultUserAgent(t *testing.T) {
@@ -157,7 +157,7 @@ func TestDialErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer plainLn.Close()
+	defer func() { _ = plainLn.Close() }()
 	go func() {
 		c, err := plainLn.Accept()
 		if err != nil {
@@ -177,15 +177,15 @@ func TestDialErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer wsLn.Close()
+	defer func() { _ = wsLn.Close() }()
 	go func() {
 		c, err := wsLn.Accept()
 		if err != nil {
 			return
 		}
-		ws, err := websocket.Serve(c, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		wc, err := ws.Serve(c, &ws.AcceptOptions{InsecureSkipVerify: true})
 		if err == nil {
-			_ = ws.CloseNow()
+			_ = wc.CloseNow()
 		}
 	}()
 	if _, err := Dial(ctx, "ws://"+wsLn.Addr().String(),
@@ -222,15 +222,15 @@ func TestDialConnErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer wsLn.Close()
+	defer func() { _ = wsLn.Close() }()
 	go func() {
 		c, err := wsLn.Accept()
 		if err != nil {
 			return
 		}
-		ws, err := websocket.Serve(c, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		wc, err := ws.Serve(c, &ws.AcceptOptions{InsecureSkipVerify: true})
 		if err == nil {
-			_ = ws.CloseNow()
+			_ = wc.CloseNow()
 		}
 	}()
 	raw, err := net.Dial("tcp", wsLn.Addr().String())
@@ -253,7 +253,7 @@ func TestDialConnWSSOverRWC(t *testing.T) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.Copy(c, c)
 			}(c)
 		}
@@ -276,13 +276,13 @@ func TestDialConnWSSOverRWC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tun.Close()
+	defer func() { _ = tun.Close() }()
 
 	st, err := tun.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if _, err := st.Write([]byte("dialconn-wss")); err != nil {
 		t.Fatal(err)
 	}

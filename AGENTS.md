@@ -18,8 +18,8 @@ Core components:
 - XChaCha20-Poly1305 packet encryption with per-direction sequence nonces;
 - internal block compression for packet payloads (`internal/compress`);
 - a stream multiplexer with flow control (`mux.go`);
-- internal WebSocket, TLS/fingerprint, browser-profile and crypto packages
-  under `internal/`;
+- internal WebSocket, TLS/fingerprint and browser-profile packages under
+  `internal/`; cryptographic primitives from `golang.org/x/crypto`;
 - optional `binco/rpc` integration (`rpc.go`).
 
 ## Layout
@@ -31,12 +31,10 @@ Core components:
 - Root `*_test.go` files cover the public and internal behavior.
 - `internal/compress`: block encoder/decoder and format helpers. Keep its
   implementation independent of external modules.
-- `internal/crypto`: ChaCha20, Poly1305, HKDF, SHA-3, cryptobyte helpers and
-  aliases.
 - `internal/profiles`: browser ClientHello and header-order profiles.
 - `internal/tls`: TLS client/server implementation with browser ClientHello
   profiles.
-- `internal/websocket`: native and js/wasm WebSocket implementations.
+- `internal/ws`: native and js/wasm WebSocket implementations.
 - `.github/workflows/ci.yml`: test, benchmark, wasm build and release workflow.
 
 ## Build, test and verification
@@ -47,6 +45,7 @@ finishing a multi-file change:
 ```sh
 gofmt -l .
 go vet ./...
+golangci-lint run
 go test -race -count=1 ./...
 go test -cover ./...
 go test -run '^$' -bench . -benchmem ./...
@@ -69,12 +68,13 @@ never leave them in the repository.
 
 ## Conventions and invariants
 
-- **Dependencies**: Go 1.27.3+. The only external module is
-  `github.com/malivvan/binco` (rpc integration), pinned to a published
-  version. Do not add `replace` directives or other module dependencies;
-  implementation code belongs under `internal/`.
-- **Self-contained implementation**: keep WebSocket, TLS, profile, crypto and
-  compression code under `internal/` and describe the stream multiplexer and
+- **Dependencies**: Go 1.27.3+. External modules are `github.com/malivvan/binco`
+  (rpc integration) and `golang.org/x/crypto` (cryptographic primitives),
+  pinned to published versions. Do not add `replace` directives or other
+  module dependencies; implementation code belongs under `internal/`.
+- **Self-contained implementation**: keep WebSocket, TLS, profile and
+  compression code under `internal/`; use `golang.org/x/crypto` for
+  cryptographic primitives, and describe the stream multiplexer and
   compression codec generically. Do not reference other libraries or
   implementations in code, comments or documentation.
 - **Server must not import `net/http`**: verify with

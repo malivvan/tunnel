@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 type ClientHelloBuildStatus int
@@ -374,7 +374,7 @@ func (c *UConn) handshakeContext(ctx context.Context) (ret error) {
 	} else {
 		// If an error occurred during the hadshake try to flush the
 		// alert that might be left in the buffer.
-		c.flush()
+		_, _ = c.flush()
 	}
 
 	if c.handshakeErr == nil && !c.isHandshakeComplete.Load() {
@@ -480,7 +480,7 @@ func (uconn *UConn) extensionsList() []uint16 {
 	outerExts := []uint16{}
 	for _, ext := range uconn.Extensions {
 		buffer := cryptobyte.String(make([]byte, 2000))
-		ext.Read(buffer)
+		_, _ = ext.Read(buffer)
 		var extension uint16
 		buffer.ReadUint16(&extension)
 		outerExts = append(outerExts, extension)
@@ -563,7 +563,7 @@ func (uconn *UConn) MarshalClientHello() error {
 
 		ech.innerHello = inner
 
-		uconn.computeAndUpdateOuterECHExtension(inner, ech, true)
+		_ = uconn.computeAndUpdateOuterECHExtension(inner, ech, true)
 
 		uconn.echCtx = ech
 		return nil
@@ -617,26 +617,26 @@ func (uconn *UConn) MarshalClientHelloNoECH() error {
 	// We use buffered Writer to avoid checking write errors after every Write(): whenever first error happens
 	// Write() will become noop, and error will be accessible via Flush(), which is called once in the end
 
-	binary.Write(bufferedWriter, binary.BigEndian, typeClientHello)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, typeClientHello)
 	helloLenBytes := []byte{byte(helloLen >> 16), byte(helloLen >> 8), byte(helloLen)} // poor man's uint24
-	binary.Write(bufferedWriter, binary.BigEndian, helloLenBytes)
-	binary.Write(bufferedWriter, binary.BigEndian, hello.Vers)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, helloLenBytes)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, hello.Vers)
 
-	binary.Write(bufferedWriter, binary.BigEndian, hello.Random)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, hello.Random)
 
-	binary.Write(bufferedWriter, binary.BigEndian, uint8(len(hello.SessionId)))
-	binary.Write(bufferedWriter, binary.BigEndian, hello.SessionId)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, uint8(len(hello.SessionId)))
+	_ = binary.Write(bufferedWriter, binary.BigEndian, hello.SessionId)
 
-	binary.Write(bufferedWriter, binary.BigEndian, uint16(len(hello.CipherSuites)<<1))
+	_ = binary.Write(bufferedWriter, binary.BigEndian, uint16(len(hello.CipherSuites)<<1))
 	for _, suite := range hello.CipherSuites {
-		binary.Write(bufferedWriter, binary.BigEndian, suite)
+		_ = binary.Write(bufferedWriter, binary.BigEndian, suite)
 	}
 
-	binary.Write(bufferedWriter, binary.BigEndian, uint8(len(hello.CompressionMethods)))
-	binary.Write(bufferedWriter, binary.BigEndian, hello.CompressionMethods)
+	_ = binary.Write(bufferedWriter, binary.BigEndian, uint8(len(hello.CompressionMethods)))
+	_ = binary.Write(bufferedWriter, binary.BigEndian, hello.CompressionMethods)
 
 	if len(uconn.Extensions) > 0 {
-		binary.Write(bufferedWriter, binary.BigEndian, uint16(extensionsLen))
+		_ = binary.Write(bufferedWriter, binary.BigEndian, uint16(extensionsLen))
 		for _, ext := range uconn.Extensions {
 			if _, err := bufferedWriter.ReadFrom(ext); err != nil {
 				return err
@@ -739,11 +739,11 @@ func (uconn *UConn) SetTLSVers(minTLSVers, maxTLSVers uint16, specExtensions []T
 }
 
 func (uconn *UConn) SetUnderlyingConn(c net.Conn) {
-	uconn.Conn.conn = c
+	uconn.conn = c
 }
 
 func (uconn *UConn) GetUnderlyingConn() net.Conn {
-	return uconn.Conn.conn
+	return uconn.conn
 }
 
 // MakeConnWithCompleteHandshake allows to forge both server and client side TLS connections.
@@ -785,8 +785,8 @@ func MakeConnWithCompleteHandshake(tcpConn net.Conn, version uint16, cipherSuite
 
 		// Update to the new cipher specs
 		// and consume the finished messages
-		tlsConn.in.changeCipherSpec()
-		tlsConn.out.changeCipherSpec()
+		_ = tlsConn.in.changeCipherSpec()
+		_ = tlsConn.out.changeCipherSpec()
 
 		tlsConn.in.incSeq()
 		tlsConn.out.incSeq()
@@ -896,7 +896,7 @@ func (c *UConn) handleRenegotiation() error {
 
 	helloReq, ok := msg.(*helloRequestMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(helloReq, msg)
 	}
 
@@ -914,7 +914,7 @@ func (c *UConn) handleRenegotiation() error {
 	case RenegotiateFreelyAsClient:
 		// Ok.
 	default:
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return errors.New("tls: unknown Renegotiation value")
 	}
 
@@ -946,7 +946,7 @@ func (c *UConn) handlePostHandshakeMessage() error {
 	}
 	c.retryCount++
 	if c.retryCount > maxUselessRecords {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return c.in.setErrorLocked(errors.New("tls: too many non-advancing records"))
 	}
 
@@ -960,6 +960,6 @@ func (c *UConn) handlePostHandshakeMessage() error {
 	// as a Quic-level PROTOCOL_VIOLATION error (RFC 9001, Section 4.4). Returning an
 	// unexpected_message alert here doesn't provide it with enough information to distinguish
 	// this condition from other unexpected messages. This is probably fine.
-	c.sendAlert(alertUnexpectedMessage)
+	_ = c.sendAlert(alertUnexpectedMessage)
 	return fmt.Errorf("tls: received unexpected handshake message of type %T", msg)
 }

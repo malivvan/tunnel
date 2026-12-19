@@ -9,7 +9,7 @@ import (
 
 	"github.com/malivvan/tunnel/internal/tls/internal/hpke"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // sortedSupportedAEADs is just a sorted version of hpke.SupportedAEADS.
@@ -538,23 +538,13 @@ func parseECHExt(ext []byte) (echType echExtType, cs echCipher, configID uint8, 
 	return echType, cs, configID, bytes.Clone(encap), bytes.Clone(payload), nil
 }
 
-func marshalEncryptedClientHelloConfigList(configs []EncryptedClientHelloKey) ([]byte, error) {
-	builder := cryptobyte.NewBuilder(nil)
-	builder.AddUint16LengthPrefixed(func(builder *cryptobyte.Builder) {
-		for _, c := range configs {
-			builder.AddBytes(c.Config)
-		}
-	})
-	return builder.Bytes()
-}
-
 func (c *Conn) processECHClientHello(outer *clientHelloMsg) (*clientHelloMsg, *echServerContext, error) {
 	echType, echCiphersuite, configID, encap, payload, err := parseECHExt(outer.encryptedClientHello)
 	if err != nil {
 		if errors.Is(err, errInvalidECHExt) {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 		} else {
-			c.sendAlert(alertDecodeError)
+			_ = c.sendAlert(alertDecodeError)
 		}
 
 		return nil, nil, errInvalidECHExt
@@ -571,7 +561,7 @@ func (c *Conn) processECHClientHello(outer *clientHelloMsg) (*clientHelloMsg, *e
 	for _, echKey := range c.config.EncryptedClientHelloKeys {
 		skip, config, err := parseECHConfig(echKey.Config)
 		if err != nil || skip {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return nil, nil, fmt.Errorf("tls: invalid EncryptedClientHelloKeys Config: %s", err)
 		}
 		if skip {
@@ -579,7 +569,7 @@ func (c *Conn) processECHClientHello(outer *clientHelloMsg) (*clientHelloMsg, *e
 		}
 		echPriv, err := hpke.ParseHPKEPrivateKey(config.KemID, echKey.PrivateKey)
 		if err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return nil, nil, fmt.Errorf("tls: invalid EncryptedClientHelloKeys PrivateKey: %s", err)
 		}
 		info := append([]byte("tls ech\x00"), echKey.Config...)
@@ -603,7 +593,7 @@ func (c *Conn) processECHClientHello(outer *clientHelloMsg) (*clientHelloMsg, *e
 
 		echInner, err := decodeInnerClientHello(outer, encodedInner)
 		if err != nil {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return nil, nil, errInvalidECHExt
 		}
 

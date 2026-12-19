@@ -7,9 +7,10 @@
 
 `github.com/malivvan/tunnel` implements minimal, self-contained, bidirectional
 multiplexed network tunnels over WebSocket connections whose client side mimics
-browser TLS fingerprints. The WebSocket, TLS, browser-profile and crypto
-components are implemented under `internal/`, and tunnel packets are optionally
-compressed by the internal block codec in `internal/compress`.
+browser TLS fingerprints. The WebSocket, TLS and browser-profile components are
+implemented under `internal/`, cryptographic primitives use
+`golang.org/x/crypto`, and tunnel packets are optionally compressed by the
+internal block codec in `internal/compress`.
 
 Each tunnel is a single connection carrying:
 
@@ -51,9 +52,10 @@ package runs directly over a tunnel.
 
 ## Features
 
-- **Self-contained implementation**: the WebSocket, TLS, browser-profile and
-  crypto components are built into `internal/`; the only external module
-  dependency is the `binco` rpc integration.
+- **Self-contained implementation**: the WebSocket, TLS and browser-profile
+  components are built into `internal/`; cryptographic primitives use
+  `golang.org/x/crypto`, and the only other external module dependency is the
+  `binco` rpc integration.
 - **Browser-mimicking WebSocket client on every platform**: on native
   platforms the internal `profiles` and `tls` packages provide TLS ClientHello
   fingerprints (Chrome, Firefox, Safari, iOS) and the upgrade request uses the
@@ -597,6 +599,7 @@ go test -cover ./...
 go test -run '^$' -bench . -benchmem ./...
 GOOS=js GOARCH=wasm go build ./...
 go vet ./...
+golangci-lint run
 ```
 
 The GitHub Actions workflow (`.github/workflows/ci.yml`) runs `go vet`, the
@@ -606,8 +609,8 @@ creates the next SemVer release, using the SemVer tag as the release name and
 a body containing the changelog since the previous tag plus the benchmark
 results.
 
-The only external module dependency is `github.com/malivvan/binco` for the
-rpc integration.
+External module dependencies are `golang.org/x/crypto` for cryptographic
+primitives and `github.com/malivvan/binco` for the rpc integration.
 
 ## License
 

@@ -340,7 +340,7 @@ func (c *Conn) clientHandshake(ctx context.Context) (err error) {
 
 	serverHello, ok := msg.(*serverHelloMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(serverHello, msg)
 	}
 
@@ -356,7 +356,7 @@ func (c *Conn) clientHandshake(ctx context.Context) (err error) {
 	tls11Downgrade := string(serverHello.random[24:]) == downgradeCanaryTLS11
 	if maxVers == VersionTLS13 && c.vers <= VersionTLS12 && (tls12Downgrade || tls11Downgrade) ||
 		maxVers == VersionTLS12 && c.vers <= VersionTLS11 && tls11Downgrade {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: downgrade attempt detected, possibly due to a MitM attack or a broken middlebox")
 	}
 
@@ -508,7 +508,7 @@ func (c *Conn) loadSession(hello *clientHelloMsg) (
 
 	if c.quic != nil {
 		if c.quic.enableSessionEvents {
-			c.quicResumeSession(session)
+			_ = c.quicResumeSession(session)
 		}
 
 		// For 0-RTT, the cipher suite has to match exactly, and we need to be
@@ -556,7 +556,7 @@ func (c *Conn) pickTLSVersion(serverHello *serverHelloMsg) error {
 
 	vers, ok := c.config.mutualVersion(roleClient, []uint16{peerVersion})
 	if !ok {
-		c.sendAlert(alertProtocolVersion)
+		_ = c.sendAlert(alertProtocolVersion)
 		return fmt.Errorf("tls: server selected unsupported protocol version %x", peerVersion)
 	}
 
@@ -613,7 +613,7 @@ func (hs *clientHandshakeState) handshake() error {
 		// they don't call verifyServerCertificate. See Issue 31641.
 		if c.config.VerifyConnection != nil {
 			if err := c.config.VerifyConnection(c.connectionStateLocked()); err != nil {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return err
 			}
 		}
@@ -656,7 +656,7 @@ func (hs *clientHandshakeState) handshake() error {
 
 func (hs *clientHandshakeState) pickCipherSuite() error {
 	if hs.suite = mutualCipherSuite(hs.hello.cipherSuites, hs.serverHello.cipherSuite); hs.suite == nil {
-		hs.c.sendAlert(alertHandshakeFailure)
+		_ = hs.c.sendAlert(alertHandshakeFailure)
 		return errors.New("tls: server chose an unconfigured cipher suite")
 	}
 
@@ -682,7 +682,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 	}
 	certMsg, ok := msg.(*certificateMsg)
 	if !ok || len(certMsg.certificates) == 0 {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(certMsg, msg)
 	}
 
@@ -701,7 +701,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 			// server MUST have included an extension of type "status_request"
 			// with empty "extension_data" in the extended server hello.
 
-			c.sendAlert(alertUnexpectedMessage)
+			_ = c.sendAlert(alertUnexpectedMessage)
 			return errors.New("tls: received unexpected CertificateStatus message")
 		}
 
@@ -725,7 +725,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 		// thus any previous trust decision is still valid.
 		// motivation behind this requirement.
 		if !bytes.Equal(c.peerCertificates[0].Raw, certMsg.certificates[0]) {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return errors.New("tls: server's identity changed during renegotiation")
 		}
 	}
@@ -736,7 +736,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 	if ok {
 		err = keyAgreement.processServerKeyExchange(c.config, hs.hello, hs.serverHello, c.peerCertificates[0], skx)
 		if err != nil {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return err
 		}
 		if len(skx.key) >= 3 && skx.key[0] == 3 /* named curve */ {
@@ -757,7 +757,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 
 		cri := certificateRequestInfoFromMsg(hs.ctx, c.vers, certReq)
 		if chainToSend, err = c.getClientCertificate(cri); err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return err
 		}
 
@@ -769,7 +769,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 
 	shd, ok := msg.(*serverHelloDoneMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(shd, msg)
 	}
 
@@ -786,7 +786,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 
 	preMasterSecret, ckx, err := keyAgreement.generateClientKeyExchange(c.config, hs.hello, c.peerCertificates[0])
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 	if ckx != nil {
@@ -804,7 +804,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 			hs.hello.random, hs.serverHello.random)
 	}
 	if err := c.config.writeKeyLog(keyLogLabelTLS12, hs.hello.random, hs.masterSecret); err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return errors.New("tls: failed to write to key log: " + err.Error())
 	}
 
@@ -813,7 +813,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 
 		key, ok := chainToSend.PrivateKey.(crypto.Signer)
 		if !ok {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return fmt.Errorf("tls: client certificate private key of type %T does not implement crypto.Signer", chainToSend.PrivateKey)
 		}
 
@@ -822,7 +822,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 		if c.vers >= VersionTLS12 {
 			signatureAlgorithm, err := selectSignatureScheme(c.vers, chainToSend, certReq.supportedSignatureAlgorithms)
 			if err != nil {
-				c.sendAlert(alertIllegalParameter)
+				_ = c.sendAlert(alertIllegalParameter)
 				return err
 			}
 			sigType, sigHash, err = typeAndHashFromSignatureScheme(signatureAlgorithm)
@@ -834,7 +834,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 		} else {
 			sigType, sigHash, err = legacyTypeAndHashFromPublicKey(key.Public())
 			if err != nil {
-				c.sendAlert(alertIllegalParameter)
+				_ = c.sendAlert(alertIllegalParameter)
 				return err
 			}
 		}
@@ -846,7 +846,7 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 		}
 		certVerify.signature, err = key.Sign(c.config.rand(), signed, signOpts)
 		if err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return err
 		}
 
@@ -897,14 +897,14 @@ func (hs *clientHandshakeState) processServerHello() (bool, error) {
 	}
 
 	if hs.serverHello.compressionMethod != CompressionNone {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return false, errors.New("tls: server selected unsupported compression format")
 	}
 
 	if c.handshakes == 0 && hs.serverHello.secureRenegotiationSupported {
 		c.secureRenegotiation = true
 		if len(hs.serverHello.secureRenegotiation) != 0 {
-			c.sendAlert(alertHandshakeFailure)
+			_ = c.sendAlert(alertHandshakeFailure)
 			return false, errors.New("tls: initial handshake had non-empty renegotiation extension")
 		}
 	}
@@ -914,13 +914,13 @@ func (hs *clientHandshakeState) processServerHello() (bool, error) {
 		copy(expectedSecureRenegotiation[:], c.clientFinished[:])
 		copy(expectedSecureRenegotiation[12:], c.serverFinished[:])
 		if !bytes.Equal(hs.serverHello.secureRenegotiation, expectedSecureRenegotiation[:]) {
-			c.sendAlert(alertHandshakeFailure)
+			_ = c.sendAlert(alertHandshakeFailure)
 			return false, errors.New("tls: incorrect renegotiation extension contents")
 		}
 	}
 
 	if err := checkALPN(hs.hello.alpnProtocols, hs.serverHello.alpnProtocol, false); err != nil {
-		c.sendAlert(alertUnsupportedExtension)
+		_ = c.sendAlert(alertUnsupportedExtension)
 		return false, err
 	}
 	c.clientProtocol = hs.serverHello.alpnProtocol
@@ -932,18 +932,18 @@ func (hs *clientHandshakeState) processServerHello() (bool, error) {
 	}
 
 	if hs.session.version != c.vers {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return false, errors.New("tls: server resumed a session with a different version")
 	}
 
 	if hs.session.cipherSuite != hs.suite.id {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return false, errors.New("tls: server resumed a session with a different cipher suite")
 	}
 
 	// RFC 7627, Section 5.3
 	if hs.session.extMasterSecret != hs.serverHello.extendedMasterSecret {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return false, errors.New("tls: server resumed a session with a different EMS extension")
 	}
 
@@ -1000,14 +1000,14 @@ func (hs *clientHandshakeState) readFinished(out []byte) error {
 	}
 	serverFinished, ok := msg.(*finishedMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(serverFinished, msg)
 	}
 
 	verify := hs.finishedHash.serverSum(hs.masterSecret)
 	if len(verify) != len(serverFinished.verifyData) ||
 		subtle.ConstantTimeCompare(verify, serverFinished.verifyData) != 1 {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return errors.New("tls: server's Finished message was incorrect")
 	}
 
@@ -1026,7 +1026,7 @@ func (hs *clientHandshakeState) readSessionTicket() error {
 	c := hs.c
 
 	if !hs.hello.ticketSupported {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: server sent unrequested session ticket")
 	}
 
@@ -1036,7 +1036,7 @@ func (hs *clientHandshakeState) readSessionTicket() error {
 	}
 	sessionTicketMsg, ok := msg.(*newSessionTicketMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(sessionTicketMsg, msg)
 	}
 
@@ -1113,13 +1113,13 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 	for i, asn1Data := range certificates {
 		cert, err := globalCertCache.newCert(asn1Data)
 		if err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return errors.New("tls: failed to parse certificate from server: " + err.Error())
 		}
 		if cert.cert.PublicKeyAlgorithm == x509.RSA {
 			n := cert.cert.PublicKey.(*rsa.PublicKey).N.BitLen()
 			if max, ok := checkKeySize(n); !ok {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return fmt.Errorf("tls: server sent certificate containing RSA key larger than %d bits", max)
 			}
 		}
@@ -1131,7 +1131,7 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 	if echRejected {
 		if c.config.EncryptedClientHelloRejectionVerify != nil {
 			if err := c.config.EncryptedClientHelloRejectionVerify(c.connectionStateLocked()); err != nil {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return err
 			}
 		} else {
@@ -1157,13 +1157,13 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 			}
 			chains, err := certs[0].Verify(opts)
 			if err != nil {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return &CertificateVerificationError{UnverifiedCertificates: certs, Err: err}
 			}
 
 			c.verifiedChains, err = fipsAllowedChains(chains)
 			if err != nil {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return &CertificateVerificationError{UnverifiedCertificates: certs, Err: err}
 			}
 		}
@@ -1191,13 +1191,13 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 		}
 		chains, err := certs[0].Verify(opts)
 		if err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return &CertificateVerificationError{UnverifiedCertificates: certs, Err: err}
 		}
 
 		c.verifiedChains, err = fipsAllowedChains(chains)
 		if err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return &CertificateVerificationError{UnverifiedCertificates: certs, Err: err}
 		}
 	}
@@ -1206,7 +1206,7 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 	case *rsa.PublicKey, *ecdsa.PublicKey, ed25519.PublicKey:
 		break
 	default:
-		c.sendAlert(alertUnsupportedCertificate)
+		_ = c.sendAlert(alertUnsupportedCertificate)
 		return fmt.Errorf("tls: server's certificate contains an unsupported type of public key: %T", certs[0].PublicKey)
 	}
 
@@ -1215,14 +1215,14 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 
 	if c.config.VerifyPeerCertificate != nil && !echRejected {
 		if err := c.config.VerifyPeerCertificate(certificates, c.verifiedChains); err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return err
 		}
 	}
 
 	if c.config.VerifyConnection != nil && !echRejected {
 		if err := c.config.VerifyConnection(c.connectionStateLocked()); err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return err
 		}
 	}

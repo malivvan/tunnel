@@ -8,8 +8,8 @@ import (
 	"math/rand"
 	"sync"
 
-	"github.com/malivvan/tunnel/internal/crypto/hkdf"
-	"github.com/malivvan/tunnel/internal/crypto/sha3"
+	"golang.org/x/crypto/hkdf"
+	"golang.org/x/crypto/sha3"
 )
 
 const (
@@ -96,7 +96,7 @@ func (p *prng) Read(b []byte) (int, error) {
 	defer p.randomStreamMutex.Unlock()
 
 	// ShakeHash.Read never returns an error:
-	// internal/crypto/sha3
+	// golang.org/x/crypto/sha3
 	_, _ = io.ReadFull(p.randomStream, b)
 
 	return len(b), nil
@@ -111,7 +111,7 @@ func (p *prng) Int63() int64 {
 // Int63 is equivalent to math/read.Uint64.
 func (p *prng) Uint64() uint64 {
 	var b [8]byte
-	p.Read(b[:])
+	_, _ = p.Read(b[:])
 	return binary.BigEndian.Uint64(b[:])
 }
 

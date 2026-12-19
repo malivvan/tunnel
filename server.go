@@ -8,7 +8,7 @@ import (
 	"net"
 
 	"github.com/malivvan/tunnel/internal/tls"
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 // ServeConn upgrades an already accepted raw connection to a WebSocket tunnel
@@ -35,20 +35,20 @@ func (s *Server) ServeConn(raw io.ReadWriteCloser) error {
 		_ = conn.Close()
 	}()
 
-	ws, err := websocket.Serve(conn, &websocket.AcceptOptions{
+	wc, err := ws.Serve(conn, &ws.AcceptOptions{
 		InsecureSkipVerify: s.cfg.insecureSkipVerify,
 		OriginPatterns:     s.cfg.originPatterns,
 	})
 	if err != nil {
 		return err
 	}
-	pc := newWSPacketConn(ws)
+	pc := newWSPacketConn(wc)
 
 	hsCtx, cancel := context.WithTimeout(context.Background(), s.config.HandshakeTimeout)
 	c2s, s2c, err := serverHandshake(hsCtx, pc, s.cfg.psk)
 	cancel()
 	if err != nil {
-		_ = ws.CloseNow()
+		_ = wc.CloseNow()
 		return err
 	}
 
@@ -125,7 +125,7 @@ func (s *Server) ListenAndServe(addr string, tlsConfig *TLSConfig) error {
 	if tlsConfig != nil {
 		ln = tls.NewListener(ln, tlsConfig)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	return s.Serve(ln)
 }
 

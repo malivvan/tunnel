@@ -1,6 +1,6 @@
 //go:build !js
 
-package websocket
+package ws
 
 import (
 	"bufio"
@@ -13,8 +13,8 @@ import (
 	"net"
 	"time"
 
-	"github.com/malivvan/tunnel/internal/websocket/errd"
-	"github.com/malivvan/tunnel/internal/websocket/util"
+	"github.com/malivvan/tunnel/internal/ws/errd"
+	"github.com/malivvan/tunnel/internal/ws/util"
 )
 
 // Writer returns a writer bounded by the context that will write
@@ -292,8 +292,8 @@ func extractBufioWriterBuf(bw *bufio.Writer, w io.Writer) []byte {
 		return len(p2), nil
 	}))
 
-	bw.WriteByte(0)
-	bw.Flush()
+	_ = bw.WriteByte(0)
+	_ = bw.Flush()
 
 	bw.Reset(w)
 
@@ -301,5 +301,5 @@ func extractBufioWriterBuf(bw *bufio.Writer, w io.Writer) []byte {
 }
 
 func (c *Conn) writeError(code StatusCode, err error) {
-	c.writeClose(code, err.Error())
+	_ = c.writeClose(code, err.Error())
 }

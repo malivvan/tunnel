@@ -33,6 +33,11 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+
       - name: Vet
         run: go vet ./...
 

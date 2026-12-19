@@ -1,6 +1,6 @@
 //go:build js
 
-package websocket
+package ws
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"syscall/js"
 
-	"github.com/malivvan/tunnel/internal/websocket/wsjs"
+	"github.com/malivvan/tunnel/internal/ws/wsjs"
 )
 
 type opcode int

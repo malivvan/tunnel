@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/malivvan/tunnel/internal/crypto/hkdf"
+	"golang.org/x/crypto/hkdf"
 )
 
 const (

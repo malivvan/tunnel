@@ -44,7 +44,7 @@ func (q *UQUICConn) Start(ctx context.Context) error {
 	if q.conn.config.MinVersion < VersionTLS13 {
 		return quicError(errors.New("tls: Config MinVersion must be at least TLS 1.13"))
 	}
-	go q.conn.HandshakeContext(ctx)
+	go func() { _ = q.conn.HandshakeContext(ctx) }()
 	if _, ok := <-q.conn.quic.blockedc; !ok {
 		return q.conn.handshakeErr
 	}

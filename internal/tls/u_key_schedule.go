@@ -3,7 +3,7 @@ package tls
 import (
 	"crypto/mlkem"
 
-	"github.com/malivvan/tunnel/internal/crypto/sha3"
+	"crypto/sha3"
 )
 
 // kyberDecapsulate implements decapsulation according to Kyber Round 3.
@@ -18,12 +18,12 @@ func kyberDecapsulate(dk *mlkem.DecapsulationKey768, c []byte) ([]byte, error) {
 func kyberSharedSecret(c, K []byte) []byte {
 	// Package mlkem implements ML-KEM, which compared to Kyber removed a
 	// final hashing step. Compute SHAKE-256(K || SHA3-256(c), 32) to match Kyber.
-	h := sha3.NewShake256()
+	h := sha3.NewSHAKE256()
 	h.Write(K)
 	ch := sha3.New256()
 	ch.Write(c)
 	h.Write(ch.Sum(nil))
 	out := make([]byte, 32)
-	h.Read(out)
+	_, _ = h.Read(out)
 	return out
 }

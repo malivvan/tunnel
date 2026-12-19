@@ -148,8 +148,8 @@ func TestRawPacketConnReadPaths(t *testing.T) {
 
 func TestRawTunnelHandshakeTimeout(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	cfg := DefaultConfig()
 	cfg.HandshakeTimeout = 30 * time.Millisecond
 	done := make(chan error, 1)

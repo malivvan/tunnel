@@ -8,9 +8,9 @@ import (
 	"math/big"
 	"sync"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
 	"github.com/malivvan/tunnel/internal/tls/dicttls"
 	"github.com/malivvan/tunnel/internal/tls/internal/hpke"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // Unstable API: This is a work in progress and may change in the future. Using
@@ -68,7 +68,7 @@ func (g *GREASEEncryptedClientHelloExtension) init() error {
 		// to generate new random bytes for config_id for each new ClientHello,
 		// but reuse the same config_id for HRR.
 		if len(g.CandidateConfigIds) == 0 {
-			var b []byte = make([]byte, 1)
+			b := make([]byte, 1)
 			_, err := rand.Read(b[:])
 			if err != nil {
 				initErr = fmt.Errorf("error generating random byte for config_id: %w", err)
@@ -165,7 +165,7 @@ func (g *GREASEEncryptedClientHelloExtension) writeToUConn(uconn *UConn) error {
 
 // Len implements TLSExtension.
 func (g *GREASEEncryptedClientHelloExtension) Len() int {
-	g.init()
+	_ = g.init()
 	return 2 + 2 + 1 /* ClientHello Type */ + 4 /* CipherSuite */ + 1 /* Config ID */ + 2 + len(g.EncapsulatedKey) + 2 + len(g.payload)
 }
 

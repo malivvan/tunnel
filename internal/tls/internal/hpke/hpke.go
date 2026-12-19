@@ -9,9 +9,9 @@ import (
 	"errors"
 	"math/bits"
 
-	"github.com/malivvan/tunnel/internal/crypto/chacha20poly1305"
 	"github.com/malivvan/tunnel/internal/tls/internal/byteorder"
 	"github.com/malivvan/tunnel/internal/tls/internal/hkdf"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 // testingOnlyGenerateKey is only used during testing, to provide

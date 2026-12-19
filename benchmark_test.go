@@ -69,8 +69,8 @@ func BenchmarkMuxStreamThroughput(b *testing.B) {
 	a, bb := net.Pipe()
 	client := newMuxSession(a, cfg, true)
 	server := newMuxSession(bb, cfg, false)
-	defer client.Close()
-	defer server.Close()
+	defer func() { _ = client.Close() }()
+	defer func() { _ = server.Close() }()
 
 	accepted := make(chan *muxStream, 1)
 	go func() {

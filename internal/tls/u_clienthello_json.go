@@ -96,7 +96,7 @@ func (e *TLSExtensionsJSONUnmarshaler) UnmarshalJSON(jsonStr []byte) error {
 		return err
 	}
 
-	var exts []TLSExtensionJSON = make([]TLSExtensionJSON, 0, len(accepters))
+	exts := make([]TLSExtensionJSON, 0, len(accepters))
 	for _, accepter := range accepters {
 		if accepter.extNameOnly.Name == "GREASE" {
 			exts = append(exts, &TLSGREASEExtension{})
@@ -107,7 +107,7 @@ func (e *TLSExtensionsJSONUnmarshaler) UnmarshalJSON(jsonStr []byte) error {
 			return fmt.Errorf("%w: %s", ErrUnknownExtension, accepter.extNameOnly.Name)
 		} else {
 			// get extension type from ID
-			var ext TLSExtension = ExtensionFromID(extID)
+			ext := ExtensionFromID(extID)
 			if ext == nil {
 				if e.AllowUnknownExt {
 					// fallback to generic extension, without recovering ext payload
@@ -148,7 +148,7 @@ func (e *TLSExtensionsJSONUnmarshaler) UnmarshalJSON(jsonStr []byte) error {
 }
 
 func (e *TLSExtensionsJSONUnmarshaler) Extensions() []TLSExtension {
-	var exts []TLSExtension = make([]TLSExtension, 0, len(e.extensions))
+	exts := make([]TLSExtension, 0, len(e.extensions))
 	for _, ext := range e.extensions {
 		exts = append(exts, ext)
 	}
@@ -156,7 +156,7 @@ func (e *TLSExtensionsJSONUnmarshaler) Extensions() []TLSExtension {
 }
 
 func genericExtension(id uint16, name string) TLSExtension {
-	var warningMsg string = "WARNING: extension "
+	warningMsg := "WARNING: extension "
 	warningMsg += fmt.Sprintf("%d ", id)
 	if len(name) > 0 {
 		warningMsg += fmt.Sprintf("(%s) ", name)

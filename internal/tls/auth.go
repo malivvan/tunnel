@@ -79,13 +79,13 @@ func signedMessage(sigHash crypto.Hash, context string, transcript hash.Hash) []
 	if sigHash == directSigning {
 		b := &bytes.Buffer{}
 		b.Write(signaturePadding)
-		io.WriteString(b, context)
+		_, _ = io.WriteString(b, context)
 		b.Write(transcript.Sum(nil))
 		return b.Bytes()
 	}
 	h := sigHash.New()
 	h.Write(signaturePadding)
-	io.WriteString(h, context)
+	_, _ = io.WriteString(h, context)
 	h.Write(transcript.Sum(nil))
 	return h.Sum(nil)
 }

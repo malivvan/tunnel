@@ -1,6 +1,6 @@
 //go:build !js
 
-package websocket
+package ws
 
 import (
 	"context"
@@ -10,14 +10,14 @@ import (
 	"net"
 	"time"
 
-	"github.com/malivvan/tunnel/internal/websocket/errd"
+	"github.com/malivvan/tunnel/internal/ws/errd"
 )
 
 // StatusCode represents a WebSocket status code.
 // https://tools.ietf.org/html/rfc6455#section-7.4
 type StatusCode int
 
-// https://www.iana.org/assignments/websocket/websocket.xhtml#close-code-number
+// https://www.iana.org/assignments/websocket/ws.xhtml#close-code-number
 // These are only the status codes defined by the protocol.
 // You can define custom codes in the 3000-4999 range.
 // The 3000-3999 range is reserved for use by libraries, frameworks and applications.
@@ -266,7 +266,7 @@ func parseClosePayload(p []byte) (CloseError, error) {
 	return ce, nil
 }
 
-// See http://www.iana.org/assignments/websocket/websocket.xhtml#close-code-number
+// See http://www.iana.org/assignments/websocket/ws.xhtml#close-code-number
 // and https://tools.ietf.org/html/rfc6455#section-7.4.1
 func validWireCloseCode(code StatusCode) bool {
 	switch code {

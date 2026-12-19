@@ -1,6 +1,6 @@
 //go:build !js
 
-package websocket
+package ws
 
 import (
 	"bufio"
@@ -9,7 +9,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/malivvan/tunnel/internal/websocket/errd"
+	"github.com/malivvan/tunnel/internal/ws/errd"
 )
 
 // opcode represents a WebSocket opcode.

@@ -2,7 +2,6 @@ package compress
 
 import (
 	"fmt"
-	"math/bits"
 )
 
 // emitLiteral writes a literal chunk and returns the number of bytes written.
@@ -248,28 +247,4 @@ func emitCopyLits3(dst, lits []byte, offset, length int) int {
 	n := encodeCopy3(dst, offset, length, len(lits))
 	copy(dst[n:], lits)
 	return n + len(lits)
-}
-
-// matchLen returns how many bytes match in a and b
-// It assumes that:
-//
-//	len(a) <= len(b)
-func matchLen(a []byte, b []byte) int {
-	b = b[:len(a)]
-	var checked int
-	for len(a)-checked >= 8 {
-		if diff := load64(a, checked) ^ load64(b, checked); diff != 0 {
-			return checked + (bits.TrailingZeros64(diff) >> 3)
-		}
-		checked += 8
-	}
-	a = a[checked:]
-	b = b[checked:]
-	b = b[:len(a)]
-	for i := range a {
-		if a[i] != b[i] {
-			return int(i) + checked
-		}
-	}
-	return len(a) + checked
 }

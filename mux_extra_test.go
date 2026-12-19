@@ -53,7 +53,7 @@ func TestTimeoutError(t *testing.T) {
 	if errTimeout.Error() == "" {
 		t.Fatal("empty timeout error")
 	}
-	if !errTimeout.Timeout() || !errTimeout.Temporary() {
+	if !errTimeout.Timeout() {
 		t.Fatal("timeout flags not set")
 	}
 	if !errors.Is(errTimeout, os.ErrDeadlineExceeded) {
@@ -108,7 +108,7 @@ func TestWriteFrameErrors(t *testing.T) {
 	}
 
 	// Writing after shutdown fails with the closed-session error.
-	client.Close()
+	_ = client.Close()
 	if err := client.writeFrame(cmdNOP, 0, nil); err == nil {
 		t.Fatal("expected closed session error")
 	}
@@ -374,8 +374,8 @@ func TestStreamDeadlinesAndWriteErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	sst := <-accepted
-	defer sst.Close()
-	defer st.Close()
+	defer func() { _ = sst.Close() }()
+	defer func() { _ = st.Close() }()
 
 	// Peer-consumed > written triggers ErrConsumed.
 	st.peerConsumed.Store(1)
@@ -456,8 +456,8 @@ func TestStreamReadDeadlineAndEmptyBuffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	sst := <-accepted
-	defer sst.Close()
-	defer st.Close()
+	defer func() { _ = sst.Close() }()
+	defer func() { _ = st.Close() }()
 
 	if n, err := st.Read(nil); n != 0 || err != nil {
 		t.Fatalf("Read(nil) = %d, %v", n, err)
@@ -484,8 +484,8 @@ func TestRecvLoopBucketWait(t *testing.T) {
 	cfg.MaxFrameSize = 16
 	client := newMuxSession(a, cfg, true)
 	server := newMuxSession(b, cfg, false)
-	defer client.Close()
-	defer server.Close()
+	defer func() { _ = client.Close() }()
+	defer func() { _ = server.Close() }()
 
 	accepted := make(chan *muxStream, 1)
 	go func() {

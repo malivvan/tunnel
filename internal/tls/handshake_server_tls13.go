@@ -30,7 +30,6 @@ type echServerContext struct {
 	hpkeContext *hpke.Receipient
 	configID    uint8
 	ciphersuite echCipher
-	transcript  hash.Hash
 	// inner indicates that the initial client_hello we recieved contained an
 	// encrypted_client_hello extension that indicated it was an "inner" hello.
 	// We don't do any additional processing of the hello in this case, so all
@@ -111,7 +110,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 	hs.hello.supportedVersion = c.vers
 
 	if len(hs.clientHello.supportedVersions) == 0 {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: client used the legacy version field to negotiate TLS 1.3")
 	}
 
@@ -129,7 +128,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 			// Use c.vers instead of max(supported_versions) because an attacker
 			// could defeat this by adding an arbitrary high version otherwise.
 			if c.vers < c.config.maxSupportedVersion(roleServer) {
-				c.sendAlert(alertInappropriateFallback)
+				_ = c.sendAlert(alertInappropriateFallback)
 				return errors.New("tls: client using inappropriate protocol fallback")
 			}
 			break
@@ -138,24 +137,24 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 
 	if len(hs.clientHello.compressionMethods) != 1 ||
 		hs.clientHello.compressionMethods[0] != CompressionNone {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: TLS 1.3 client supports illegal compression methods")
 	}
 
 	hs.hello.random = make([]byte, 32)
 	if _, err := io.ReadFull(c.config.rand(), hs.hello.random); err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 
 	if len(hs.clientHello.secureRenegotiation) != 0 {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return errors.New("tls: initial handshake had non-empty renegotiation extension")
 	}
 
 	if hs.clientHello.earlyData && c.quic != nil {
 		if len(hs.clientHello.pskIdentities) == 0 {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: early_data without pre_shared_key")
 		}
 	} else if hs.clientHello.earlyData {
@@ -165,7 +164,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 		// 0-RTT enabled session tickets need to expire before a Go server can
 		// replace a server or join a pool. That's the same requirement that
 		// applies to mixing or replacing with any TLS 1.2 server.
-		c.sendAlert(alertUnsupportedExtension)
+		_ = c.sendAlert(alertUnsupportedExtension)
 		return errors.New("tls: client sent unexpected early data")
 	}
 
@@ -186,7 +185,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 		}
 	}
 	if hs.suite == nil {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return errors.New("tls: no cipher suite supported by both client and server")
 	}
 	c.cipherSuite = hs.suite.id
@@ -204,7 +203,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 		return !slices.Contains(hs.clientHello.supportedCurves, group)
 	})
 	if len(preferredGroups) == 0 {
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return errors.New("tls: no key exchanges supported by both client and server")
 	}
 	hasKeyShare := func(group CurveID) bool {
@@ -244,35 +243,35 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 	if selectedGroup == X25519MLKEM768 {
 		ecdhGroup = X25519
 		if len(ecdhData) != mlkem.EncapsulationKeySize768+x25519PublicKeySize {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: invalid X25519MLKEM768 client key share")
 		}
 		ecdhData = ecdhData[mlkem.EncapsulationKeySize768:]
 	}
 	if _, ok := curveForCurveID(ecdhGroup); !ok {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return errors.New("tls: CurvePreferences includes unsupported curve")
 	}
 	key, err := generateECDHEKey(c.config.rand(), ecdhGroup)
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 	hs.hello.serverShare = keyShare{group: selectedGroup, data: key.PublicKey().Bytes()}
 	peerKey, err := key.Curve().NewPublicKey(ecdhData)
 	if err != nil {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: invalid client key share")
 	}
 	hs.sharedKey, err = key.ECDH(peerKey)
 	if err != nil {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: invalid client key share")
 	}
 	if selectedGroup == X25519MLKEM768 {
 		k, err := mlkem.NewEncapsulationKey768(clientKeyShare.data[:mlkem.EncapsulationKeySize768])
 		if err != nil {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: invalid X25519MLKEM768 client key share")
 		}
 		mlkemSharedSecret, ciphertext := k.Encapsulate()
@@ -291,7 +290,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 
 	selectedProto, err := negotiateALPN(c.config.NextProtos, hs.clientHello.alpnProtocols, c.quic != nil)
 	if err != nil {
-		c.sendAlert(alertNoApplicationProtocol)
+		_ = c.sendAlert(alertNoApplicationProtocol)
 		return err
 	}
 	c.clientProtocol = selectedProto
@@ -300,19 +299,19 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 		// RFC 9001 Section 4.2: Clients MUST NOT offer TLS versions older than 1.3.
 		for _, v := range hs.clientHello.supportedVersions {
 			if v < VersionTLS13 {
-				c.sendAlert(alertProtocolVersion)
+				_ = c.sendAlert(alertProtocolVersion)
 				return errors.New("tls: client offered TLS version older than TLS 1.3")
 			}
 		}
 		// RFC 9001 Section 8.2.
 		if hs.clientHello.quicTransportParameters == nil {
-			c.sendAlert(alertMissingExtension)
+			_ = c.sendAlert(alertMissingExtension)
 			return errors.New("tls: client did not send a quic_transport_parameters extension")
 		}
 		c.quicSetTransportParameters(hs.clientHello.quicTransportParameters)
 	} else {
 		if hs.clientHello.quicTransportParameters != nil {
-			c.sendAlert(alertUnsupportedExtension)
+			_ = c.sendAlert(alertUnsupportedExtension)
 			return errors.New("tls: client sent an unexpected quic_transport_parameters extension")
 		}
 	}
@@ -340,7 +339,7 @@ func (hs *serverHandshakeStateTLS13) checkForResumption() error {
 	}
 
 	if len(hs.clientHello.pskIdentities) != len(hs.clientHello.pskBinders) {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: invalid or missing PSK binders")
 	}
 	if len(hs.clientHello.pskIdentities) == 0 {
@@ -418,18 +417,18 @@ func (hs *serverHandshakeStateTLS13) checkForResumption() error {
 		// Clone the transcript in case a HelloRetryRequest was recorded.
 		transcript := cloneHash(hs.transcript, hs.suite.hash)
 		if transcript == nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return errors.New("tls: internal error: failed to clone hash")
 		}
 		clientHelloBytes, err := hs.clientHello.marshalWithoutBinders()
 		if err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return err
 		}
 		transcript.Write(clientHelloBytes)
 		pskBinder := hs.suite.finishedHash(binderKey, transcript)
 		if !hmac.Equal(hs.clientHello.pskBinders[i], pskBinder) {
-			c.sendAlert(alertDecryptError)
+			_ = c.sendAlert(alertDecryptError)
 			return errors.New("tls: invalid PSK binder")
 		}
 
@@ -505,9 +504,9 @@ func (hs *serverHandshakeStateTLS13) pickCertificate() error {
 	certificate, err := c.config.getCertificate(clientHelloInfo(hs.ctx, c, hs.clientHello))
 	if err != nil {
 		if err == errNoCertificates {
-			c.sendAlert(alertUnrecognizedName)
+			_ = c.sendAlert(alertUnrecognizedName)
 		} else {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 		}
 		return err
 	}
@@ -515,7 +514,7 @@ func (hs *serverHandshakeStateTLS13) pickCertificate() error {
 	if err != nil {
 		// getCertificate returned a certificate that is unsupported or
 		// incompatible with the client's signature algorithms.
-		c.sendAlert(alertHandshakeFailure)
+		_ = c.sendAlert(alertHandshakeFailure)
 		return err
 	}
 	hs.cert = certificate
@@ -592,42 +591,42 @@ func (hs *serverHandshakeStateTLS13) doHelloRetryRequest(selectedGroup CurveID) 
 
 	clientHello, ok := msg.(*clientHelloMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return nil, unexpectedMessageError(clientHello, msg)
 	}
 
 	if hs.echContext != nil {
 		if len(clientHello.encryptedClientHello) == 0 {
-			c.sendAlert(alertMissingExtension)
+			_ = c.sendAlert(alertMissingExtension)
 			return nil, errors.New("tls: second client hello missing encrypted client hello extension")
 		}
 
 		echType, echCiphersuite, configID, encap, payload, err := parseECHExt(clientHello.encryptedClientHello)
 		if err != nil {
-			c.sendAlert(alertDecodeError)
+			_ = c.sendAlert(alertDecodeError)
 			return nil, errors.New("tls: client sent invalid encrypted client hello extension")
 		}
 
 		if echType == outerECHExt && hs.echContext.inner || echType == innerECHExt && !hs.echContext.inner {
-			c.sendAlert(alertDecodeError)
+			_ = c.sendAlert(alertDecodeError)
 			return nil, errors.New("tls: unexpected switch in encrypted client hello extension type")
 		}
 
 		if echType == outerECHExt {
 			if echCiphersuite != hs.echContext.ciphersuite || configID != hs.echContext.configID || len(encap) != 0 {
-				c.sendAlert(alertIllegalParameter)
+				_ = c.sendAlert(alertIllegalParameter)
 				return nil, errors.New("tls: second client hello encrypted client hello extension does not match")
 			}
 
 			encodedInner, err := decryptECHPayload(hs.echContext.hpkeContext, clientHello.original, payload)
 			if err != nil {
-				c.sendAlert(alertDecryptError)
+				_ = c.sendAlert(alertDecryptError)
 				return nil, errors.New("tls: failed to decrypt second client hello encrypted client hello extension payload")
 			}
 
 			echInner, err := decodeInnerClientHello(clientHello, encodedInner)
 			if err != nil {
-				c.sendAlert(alertIllegalParameter)
+				_ = c.sendAlert(alertIllegalParameter)
 				return nil, errors.New("tls: client sent invalid encrypted client hello extension")
 			}
 
@@ -636,23 +635,23 @@ func (hs *serverHandshakeStateTLS13) doHelloRetryRequest(selectedGroup CurveID) 
 	}
 
 	if len(clientHello.keyShares) != 1 {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return nil, errors.New("tls: client didn't send one key share in second ClientHello")
 	}
 	ks := &clientHello.keyShares[0]
 
 	if ks.group != selectedGroup {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return nil, errors.New("tls: client sent unexpected key share in second ClientHello")
 	}
 
 	if clientHello.earlyData {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return nil, errors.New("tls: client indicated early data in second ClientHello")
 	}
 
 	if illegalClientHelloChange(clientHello, hs.clientHello) {
-		c.sendAlert(alertIllegalParameter)
+		_ = c.sendAlert(alertIllegalParameter)
 		return nil, errors.New("tls: client illegally modified second ClientHello")
 	}
 
@@ -764,7 +763,7 @@ func (hs *serverHandshakeStateTLS13) sendServerParameters() error {
 
 	if c.quic != nil {
 		if c.hand.Len() != 0 {
-			c.sendAlert(alertUnexpectedMessage)
+			_ = c.sendAlert(alertUnexpectedMessage)
 		}
 		c.quicSetWriteSecret(QUICEncryptionLevelHandshake, hs.suite.id, serverSecret)
 		c.quicSetReadSecret(QUICEncryptionLevelHandshake, hs.suite.id, clientSecret)
@@ -772,12 +771,12 @@ func (hs *serverHandshakeStateTLS13) sendServerParameters() error {
 
 	err := c.config.writeKeyLog(keyLogLabelClientHandshake, hs.clientHello.random, clientSecret)
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 	err = c.config.writeKeyLog(keyLogLabelServerHandshake, hs.clientHello.random, serverSecret)
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 
@@ -798,7 +797,7 @@ func (hs *serverHandshakeStateTLS13) sendServerParameters() error {
 	if len(hs.c.config.EncryptedClientHelloKeys) > 0 && len(hs.clientHello.encryptedClientHello) > 0 && hs.echContext == nil {
 		encryptedExtensions.echRetryConfigs, err = buildRetryConfigList(hs.c.config.EncryptedClientHelloKeys)
 		if err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return err
 		}
 	}
@@ -829,7 +828,7 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
 		certReq.scts = true
 		certReq.supportedSignatureAlgorithms = supportedSignatureAlgorithms()
 		if c.config.ClientCAs != nil {
-			certReq.certificateAuthorities = c.config.ClientCAs.Subjects()
+			certReq.certificateAuthorities = c.config.ClientCAs.Subjects() //nolint:staticcheck // needed for TLS 1.2 certificate request
 		}
 
 		if _, err := hs.c.writeHandshakeRecord(certReq, hs.transcript); err != nil {
@@ -866,9 +865,9 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
 		public := hs.cert.PrivateKey.(crypto.Signer).Public()
 		if rsaKey, ok := public.(*rsa.PublicKey); ok && sigType == signatureRSAPSS &&
 			rsaKey.N.BitLen()/8 < sigHash.Size()*2+2 { // key too small for RSA-PSS
-			c.sendAlert(alertHandshakeFailure)
+			_ = c.sendAlert(alertHandshakeFailure)
 		} else {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 		}
 		return errors.New("tls: failed to sign handshake: " + err.Error())
 	}
@@ -903,19 +902,19 @@ func (hs *serverHandshakeStateTLS13) sendServerFinished() error {
 	if c.quic != nil {
 		if c.hand.Len() != 0 {
 			// TODO: Handle this in setTrafficSecret?
-			c.sendAlert(alertUnexpectedMessage)
+			_ = c.sendAlert(alertUnexpectedMessage)
 		}
 		c.quicSetWriteSecret(QUICEncryptionLevelApplication, hs.suite.id, serverSecret)
 	}
 
 	err := c.config.writeKeyLog(keyLogLabelClientTraffic, hs.clientHello.random, hs.trafficSecret)
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 	err = c.config.writeKeyLog(keyLogLabelServerTraffic, hs.clientHello.random, serverSecret)
 	if err != nil {
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return err
 	}
 
@@ -996,7 +995,7 @@ func (c *Conn) sendSessionTicket(earlyData bool, extra [][]byte) error {
 	} else {
 		stateBytes, err := state.Bytes()
 		if err != nil {
-			c.sendAlert(alertInternalError)
+			_ = c.sendAlert(alertInternalError)
 			return err
 		}
 		m.label, err = c.config.encryptTicket(stateBytes, c.ticketKeys)
@@ -1035,7 +1034,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 		// the server requested a client certificate.
 		if c.config.VerifyConnection != nil {
 			if err := c.config.VerifyConnection(c.connectionStateLocked()); err != nil {
-				c.sendAlert(alertBadCertificate)
+				_ = c.sendAlert(alertBadCertificate)
 				return err
 			}
 		}
@@ -1052,7 +1051,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 
 	certMsg, ok := msg.(*certificateMsgTLS13)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(certMsg, msg)
 	}
 
@@ -1062,7 +1061,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 
 	if c.config.VerifyConnection != nil {
 		if err := c.config.VerifyConnection(c.connectionStateLocked()); err != nil {
-			c.sendAlert(alertBadCertificate)
+			_ = c.sendAlert(alertBadCertificate)
 			return err
 		}
 	}
@@ -1078,13 +1077,13 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 
 		certVerify, ok := msg.(*certificateVerifyMsg)
 		if !ok {
-			c.sendAlert(alertUnexpectedMessage)
+			_ = c.sendAlert(alertUnexpectedMessage)
 			return unexpectedMessageError(certVerify, msg)
 		}
 
 		// See RFC 8446, Section 4.4.3.
 		if !isSupportedSignatureAlgorithm(certVerify.signatureAlgorithm, supportedSignatureAlgorithms()) {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: client certificate used with invalid signature algorithm")
 		}
 		sigType, sigHash, err := typeAndHashFromSignatureScheme(certVerify.signatureAlgorithm)
@@ -1092,13 +1091,13 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 			return c.sendAlert(alertInternalError)
 		}
 		if sigType == signaturePKCS1v15 || sigHash == crypto.SHA1 {
-			c.sendAlert(alertIllegalParameter)
+			_ = c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: client certificate used with invalid signature algorithm")
 		}
 		signed := signedMessage(sigHash, clientSignatureContext, hs.transcript)
 		if err := verifyHandshakeSignature(sigType, c.peerCertificates[0].PublicKey,
 			sigHash, signed, certVerify.signature); err != nil {
-			c.sendAlert(alertDecryptError)
+			_ = c.sendAlert(alertDecryptError)
 			return errors.New("tls: invalid signature by the client certificate: " + err.Error())
 		}
 
@@ -1127,12 +1126,12 @@ func (hs *serverHandshakeStateTLS13) readClientFinished() error {
 
 	finished, ok := msg.(*finishedMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(finished, msg)
 	}
 
 	if !hmac.Equal(hs.clientFinished, finished.verifyData) {
-		c.sendAlert(alertDecryptError)
+		_ = c.sendAlert(alertDecryptError)
 		return errors.New("tls: invalid client finished hash")
 	}
 

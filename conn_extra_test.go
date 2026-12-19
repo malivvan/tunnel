@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/malivvan/tunnel/internal/websocket"
+	"github.com/malivvan/tunnel/internal/ws"
 )
 
 type fakePacketConn struct {
@@ -209,19 +209,19 @@ func TestTunnelAddrDefaults(t *testing.T) {
 	}
 }
 
-func makeWSPair(t *testing.T) (*websocket.Conn, *websocket.Conn) {
+func makeWSPair(t *testing.T) (*ws.Conn, *ws.Conn) {
 	t.Helper()
 	cpipe, spipe := net.Pipe()
 	type result struct {
-		ws  *websocket.Conn
+		ws  *ws.Conn
 		err error
 	}
 	srvCh := make(chan result, 1)
 	go func() {
-		ws, err := websocket.Serve(spipe, &websocket.AcceptOptions{InsecureSkipVerify: true})
-		srvCh <- result{ws, err}
+		wc, err := ws.Serve(spipe, &ws.AcceptOptions{InsecureSkipVerify: true})
+		srvCh <- result{wc, err}
 	}()
-	cws, _, err := websocket.Dial(context.Background(), "ws://example.test/", &websocket.DialOptions{
+	cws, _, err := ws.Dial(context.Background(), "ws://example.test/", &ws.DialOptions{
 		NetDialContext: func(context.Context, string, string) (net.Conn, error) {
 			return NetConn(&simpleRWC{ReadWriteCloser: cpipe}), nil
 		},
@@ -244,7 +244,7 @@ func TestWSPacketConnErrors(t *testing.T) {
 	cws, sws := makeWSPair(t)
 	pc := newWSPacketConn(cws)
 	go func() {
-		_ = sws.Write(context.Background(), websocket.MessageText, []byte("text"))
+		_ = sws.Write(context.Background(), ws.MessageText, []byte("text"))
 	}()
 	if _, err := pc.ReadPacket(context.Background()); !errors.Is(err, errUnexpectedMessage) {
 		t.Fatalf("expected unexpected message error, got %v", err)

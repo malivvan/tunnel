@@ -629,8 +629,8 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 		if err == io.ErrUnexpectedEOF && c.rawInput.Len() == 0 {
 			err = io.EOF
 		}
-		if e, ok := err.(net.Error); !ok || !e.Temporary() {
-			c.in.setErrorLocked(err)
+		if e, ok := err.(net.Error); !ok || !e.Temporary() { //nolint:staticcheck // preserve existing TLS error classification
+			_ = c.in.setErrorLocked(err)
 		}
 		return err
 	}
@@ -642,7 +642,7 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 	// is always < 256 bytes long. Therefore typ == 0x80 strongly suggests
 	// an SSLv2 client.
 	if !handshakeComplete && typ == 0x80 {
-		c.sendAlert(alertProtocolVersion)
+		_ = c.sendAlert(alertProtocolVersion)
 		return c.in.setErrorLocked(c.newRecordHeaderError(nil, "unsupported SSLv2 handshake received"))
 	}
 
@@ -655,7 +655,7 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 	}
 	n := int(hdr[3])<<8 | int(hdr[4])
 	if c.haveVers && vers != expectedVers {
-		c.sendAlert(alertProtocolVersion)
+		_ = c.sendAlert(alertProtocolVersion)
 		msg := fmt.Sprintf("received record with version %x when expecting version %x", vers, expectedVers)
 		return c.in.setErrorLocked(c.newRecordHeaderError(nil, msg))
 	}
@@ -669,13 +669,13 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 		}
 	}
 	if c.vers == VersionTLS13 && n > maxCiphertextTLS13 || n > maxCiphertext {
-		c.sendAlert(alertRecordOverflow)
+		_ = c.sendAlert(alertRecordOverflow)
 		msg := fmt.Sprintf("oversized record received with length %d", n)
 		return c.in.setErrorLocked(c.newRecordHeaderError(nil, msg))
 	}
 	if err := c.readFromUntil(c.conn, recordHeaderLen+n); err != nil {
-		if e, ok := err.(net.Error); !ok || !e.Temporary() {
-			c.in.setErrorLocked(err)
+		if e, ok := err.(net.Error); !ok || !e.Temporary() { //nolint:staticcheck // preserve existing TLS error classification
+			_ = c.in.setErrorLocked(err)
 		}
 		return err
 	}
@@ -783,7 +783,7 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 func (c *Conn) retryReadRecord(expectChangeCipherSpec bool) error {
 	c.retryCount++
 	if c.retryCount > maxUselessRecords {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return c.in.setErrorLocked(errors.New("tls: too many ignored records"))
 	}
 	return c.readRecordOrCCS(expectChangeCipherSpec)
@@ -999,11 +999,12 @@ func (c *Conn) writeRecordLocked(typ recordType, data []byte) (int, error) {
 		_, outBuf = sliceForAppend(outBuf[:0], recordHeaderLen)
 		outBuf[0] = byte(typ)
 		vers := c.vers
-		if vers == 0 {
+		switch vers {
+		case 0:
 			// Some TLS servers fail if the record version is
 			// greater than TLS 1.0 for the initial ClientHello.
 			vers = VersionTLS10
-		} else if vers == VersionTLS13 {
+		case VersionTLS13:
 			// TLS 1.3 froze the record layer version to 1.2.
 			// See RFC 8446, Section 5.1.
 			vers = VersionTLS12
@@ -1046,7 +1047,7 @@ func (c *Conn) writeHandshakeRecord(msg handshakeMessage, transcript transcriptH
 		return 0, err
 	}
 	if transcript != nil {
-		transcript.Write(data)
+		_, _ = transcript.Write(data)
 	}
 
 	return c.writeRecordLocked(recordTypeHandshake, data)
@@ -1096,7 +1097,7 @@ func (c *Conn) readHandshake(transcript transcriptHash) (any, error) {
 
 	n := int(data[1])<<16 | int(data[2])<<8 | int(data[3])
 	if n > maxHandshakeSize {
-		c.sendAlertLocked(alertInternalError)
+		_ = c.sendAlertLocked(alertInternalError)
 		return nil, c.in.setErrorLocked(fmt.Errorf("tls: handshake message of length %d bytes exceeds maximum of %d bytes", n, maxHandshakeSize))
 	}
 	if err := c.readHandshakeBytes(4 + n); err != nil {
@@ -1179,7 +1180,7 @@ func (c *Conn) unmarshalHandshakeMessage(data []byte, transcript transcriptHash)
 	}
 
 	if transcript != nil {
-		transcript.Write(data)
+		_, _ = transcript.Write(data)
 	}
 
 	return m, nil
@@ -1259,7 +1260,7 @@ func (c *Conn) handleRenegotiation() error {
 
 	helloReq, ok := msg.(*helloRequestMsg)
 	if !ok {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return unexpectedMessageError(helloReq, msg)
 	}
 
@@ -1277,7 +1278,7 @@ func (c *Conn) handleRenegotiation() error {
 	case RenegotiateFreelyAsClient:
 		// Ok.
 	default:
-		c.sendAlert(alertInternalError)
+		_ = c.sendAlert(alertInternalError)
 		return errors.New("tls: unknown Renegotiation value")
 	}
 
@@ -1304,7 +1305,7 @@ func (c *Conn) handlePostHandshakeMessage() error {
 	}
 	c.retryCount++
 	if c.retryCount > maxUselessRecords {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return c.in.setErrorLocked(errors.New("tls: too many non-advancing records"))
 	}
 
@@ -1318,13 +1319,13 @@ func (c *Conn) handlePostHandshakeMessage() error {
 	// as a Quic-level PROTOCOL_VIOLATION error (RFC 9001, Section 4.4). Returning an
 	// unexpected_message alert here doesn't provide it with enough information to distinguish
 	// this condition from other unexpected messages. This is probably fine.
-	c.sendAlert(alertUnexpectedMessage)
+	_ = c.sendAlert(alertUnexpectedMessage)
 	return fmt.Errorf("tls: received unexpected handshake message of type %T", msg)
 }
 
 func (c *Conn) handleKeyUpdate(keyUpdate *keyUpdateMsg) error {
 	if c.quic != nil {
-		c.sendAlert(alertUnexpectedMessage)
+		_ = c.sendAlert(alertUnexpectedMessage)
 		return c.in.setErrorLocked(errors.New("tls: received unexpected key update message"))
 	}
 
@@ -1348,7 +1349,7 @@ func (c *Conn) handleKeyUpdate(keyUpdate *keyUpdateMsg) error {
 		_, err = c.writeRecordLocked(recordTypeHandshake, msgBytes)
 		if err != nil {
 			// Surface the error at the next write.
-			c.out.setErrorLocked(err)
+			_ = c.out.setErrorLocked(err)
 			return nil
 		}
 
@@ -1461,11 +1462,11 @@ func (c *Conn) closeNotify() error {
 
 	if !c.closeNotifySent {
 		// Set a Write Deadline to prevent possibly blocking forever.
-		c.SetWriteDeadline(time.Now().Add(time.Second * 5))
+		_ = c.SetWriteDeadline(time.Now().Add(time.Second * 5))
 		c.closeNotifyErr = c.sendAlertLocked(alertCloseNotify)
 		c.closeNotifySent = true
 		// Any subsequent writes will fail.
-		c.SetWriteDeadline(time.Now())
+		_ = c.SetWriteDeadline(time.Now())
 	}
 	return c.closeNotifyErr
 }
@@ -1560,7 +1561,7 @@ func (c *Conn) handshakeContext(ctx context.Context) (ret error) {
 	} else {
 		// If an error occurred during the handshake try to flush the
 		// alert that might be left in the buffer.
-		c.flush()
+		_, _ = c.flush()
 	}
 
 	if c.handshakeErr == nil && !c.isHandshakeComplete.Load() {

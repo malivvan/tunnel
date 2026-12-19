@@ -195,12 +195,13 @@ func (s *sessionController) setSessionTicketToUConn() {
 func (s *sessionController) setPskToUConn() {
 	uAssert(s.pskExtension != nil && (s.state == PskExtInitialized || s.state == PskExtAllSet), "tls: setPskToUConn failed: invalid state")
 	pskCommon := s.pskExtension.GetPreSharedKeyCommon()
-	if s.state == PskExtInitialized {
+	switch s.state {
+	case PskExtInitialized:
 		s.uconnRef.HandshakeState.State13.EarlySecret = pskCommon.EarlySecret
 		s.uconnRef.HandshakeState.Session = pskCommon.Session
 		s.uconnRef.HandshakeState.Hello.PskIdentities = pskCommon.Identities
 		s.uconnRef.HandshakeState.Hello.PskBinders = pskCommon.Binders
-	} else if s.state == PskExtAllSet {
+	case PskExtAllSet:
 		uAssert(s.uconnRef.HandshakeState.Session == pskCommon.Session && sliceEq(s.uconnRef.HandshakeState.State13.EarlySecret, pskCommon.EarlySecret) &&
 			allTrue(s.uconnRef.HandshakeState.Hello.PskIdentities, func(i int, psk *PskIdentity) bool {
 				return pskCommon.Identities[i].ObfuscatedTicketAge == psk.ObfuscatedTicketAge && sliceEq(pskCommon.Identities[i].Label, psk.Label)
@@ -223,7 +224,7 @@ func (s *sessionController) shouldUpdateBinders() bool {
 
 func (s *sessionController) updateBinders() {
 	uAssert(s.shouldUpdateBinders(), "tls: updateBinders failed: shouldn't update binders")
-	s.pskExtension.PatchBuiltHello(s.uconnRef.HandshakeState.Hello)
+	_ = s.pskExtension.PatchBuiltHello(s.uconnRef.HandshakeState.Hello)
 }
 
 func (s *sessionController) overrideExtension(extension Initializable, override func(), initializedState sessionControllerState) error {

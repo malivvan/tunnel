@@ -90,9 +90,9 @@ func (c *Roller) Dial(network, addr, serverName string) (*UConn, error) {
 
 		client := UClient(tcpConn, nil, helloID, helloID.RandomExtensionOrder, false, false)
 		client.SetSNI(serverName)
-		client.SetDeadline(time.Now().Add(c.TlsHandshakeTimeout))
+		_ = client.SetDeadline(time.Now().Add(c.TlsHandshakeTimeout))
 		err = client.Handshake()
-		client.SetDeadline(time.Time{}) // unset timeout
+		_ = client.SetDeadline(time.Time{}) // unset timeout
 		if err != nil {
 			continue // on tls Dial error keep trying HelloIDs
 		}

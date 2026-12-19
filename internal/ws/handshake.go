@@ -1,6 +1,6 @@
 //go:build !js
 
-package websocket
+package ws
 
 import (
 	"bufio"
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/malivvan/tunnel/internal/websocket/errd"
+	"github.com/malivvan/tunnel/internal/ws/errd"
 )
 
 // Header is a minimal case-insensitive HTTP header map.
@@ -162,7 +162,7 @@ func dialHandshake(ctx context.Context, rawURL string, opts *DialOptions) (_ *Co
 	if reqURI == "" {
 		reqURI = "/"
 	}
-	fmt.Fprintf(bw, "GET %s HTTP/1.1\r\n", reqURI)
+	_, _ = fmt.Fprintf(bw, "GET %s HTTP/1.1\r\n", reqURI)
 	hostName := "Host"
 	for _, k := range opts.HeaderOrder {
 		if textproto.CanonicalMIMEHeaderKey(k) == "Host" {
@@ -170,7 +170,7 @@ func dialHandshake(ctx context.Context, rawURL string, opts *DialOptions) (_ *Co
 			break
 		}
 	}
-	fmt.Fprintf(bw, "%s: %s\r\n", hostName, host)
+	_, _ = fmt.Fprintf(bw, "%s: %s\r\n", hostName, host)
 	written := make(map[string]bool, len(header))
 	for _, k := range opts.HeaderOrder {
 		ck := textproto.CanonicalMIMEHeaderKey(k)
@@ -182,7 +182,7 @@ func dialHandshake(ctx context.Context, rawURL string, opts *DialOptions) (_ *Co
 			continue
 		}
 		for _, v := range vs {
-			fmt.Fprintf(bw, "%s: %s\r\n", k, v)
+			_, _ = fmt.Fprintf(bw, "%s: %s\r\n", k, v)
 		}
 		written[ck] = true
 	}
@@ -196,10 +196,10 @@ func dialHandshake(ctx context.Context, rawURL string, opts *DialOptions) (_ *Co
 	sort.Strings(rest)
 	for _, k := range rest {
 		for _, v := range header[k] {
-			fmt.Fprintf(bw, "%s: %s\r\n", k, v)
+			_, _ = fmt.Fprintf(bw, "%s: %s\r\n", k, v)
 		}
 	}
-	fmt.Fprintf(bw, "\r\n")
+	_, _ = fmt.Fprintf(bw, "\r\n")
 	if err := bw.Flush(); err != nil {
 		_ = conn.Close()
 		return nil, nil, fmt.Errorf("failed to write handshake request: %w", err)
@@ -318,14 +318,14 @@ func Serve(conn net.Conn, opts *AcceptOptions) (*Conn, error) {
 	}
 	subproto := selectSubprotocol(req, opts.Subprotocols)
 	bw := bufio.NewWriter(conn)
-	fmt.Fprintf(bw, "HTTP/1.1 101 Switching Protocols\r\n")
-	fmt.Fprintf(bw, "Upgrade: websocket\r\n")
-	fmt.Fprintf(bw, "Connection: Upgrade\r\n")
-	fmt.Fprintf(bw, "Sec-WebSocket-Accept: %s\r\n", secWebSocketAccept(req.Header.Get("Sec-WebSocket-Key")))
+	_, _ = fmt.Fprintf(bw, "HTTP/1.1 101 Switching Protocols\r\n")
+	_, _ = fmt.Fprintf(bw, "Upgrade: websocket\r\n")
+	_, _ = fmt.Fprintf(bw, "Connection: Upgrade\r\n")
+	_, _ = fmt.Fprintf(bw, "Sec-WebSocket-Accept: %s\r\n", secWebSocketAccept(req.Header.Get("Sec-WebSocket-Key")))
 	if subproto != "" {
-		fmt.Fprintf(bw, "Sec-WebSocket-Protocol: %s\r\n", subproto)
+		_, _ = fmt.Fprintf(bw, "Sec-WebSocket-Protocol: %s\r\n", subproto)
 	}
-	fmt.Fprintf(bw, "\r\n")
+	_, _ = fmt.Fprintf(bw, "\r\n")
 	if err := bw.Flush(); err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("failed to write handshake response: %w", err)
@@ -530,10 +530,10 @@ func writeHTTPError(conn net.Conn, code int, msg string) {
 	}
 	body := msg + "\n"
 	bw := bufio.NewWriter(conn)
-	fmt.Fprintf(bw, "HTTP/1.1 %d %s\r\n", code, status)
-	fmt.Fprintf(bw, "Content-Type: text/plain; charset=utf-8\r\n")
-	fmt.Fprintf(bw, "Content-Length: %d\r\n", len(body))
-	fmt.Fprintf(bw, "Connection: close\r\n\r\n")
+	_, _ = fmt.Fprintf(bw, "HTTP/1.1 %d %s\r\n", code, status)
+	_, _ = fmt.Fprintf(bw, "Content-Type: text/plain; charset=utf-8\r\n")
+	_, _ = fmt.Fprintf(bw, "Content-Length: %d\r\n", len(body))
+	_, _ = fmt.Fprintf(bw, "Connection: close\r\n\r\n")
 	_, _ = bw.WriteString(body)
 	_ = bw.Flush()
 }

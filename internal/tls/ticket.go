@@ -10,7 +10,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // A SessionState is a resumable session.

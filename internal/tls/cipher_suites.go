@@ -14,8 +14,8 @@ import (
 	"runtime"
 	_ "unsafe" // for linkname
 
-	"github.com/malivvan/tunnel/internal/crypto/chacha20poly1305"
 	"github.com/malivvan/tunnel/internal/tls/internal/boring"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 // CipherSuite is a TLS cipher suite. Note that most functions in this package
