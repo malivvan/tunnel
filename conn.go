@@ -12,7 +12,9 @@ import (
 	"github.com/malivvan/http/websocket"
 )
 
-const packetCloseTimeout = time.Second
+// packetCloseTimeout bounds how long secureConn.Close waits for the transport
+// to close. It is a variable so tests can exercise the timeout path quickly.
+var packetCloseTimeout = time.Second
 
 var errUnexpectedMessage = errors.New("tunnel: unexpected websocket message type")
 
@@ -29,7 +31,7 @@ func newWSPacketConn(ws *websocket.Conn) *wsPacketConn {
 func (w *wsPacketConn) ReadPacket(ctx context.Context) ([]byte, error) {
 	typ, data, err := w.ws.Read(ctx)
 	if err != nil {
-		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		if ctx.Err() != nil {
 			return nil, net.ErrClosed
 		}
 		switch websocket.CloseStatus(err) {
@@ -150,10 +152,7 @@ func (c *secureConn) Write(p []byte) (int, error) {
 		chunk := p[total:end]
 		nonce := xnonce(c.wseq)
 		c.wseq++
-		ciphertext, err := sealXChaCha20Poly1305Into(c.wbuf[:0], &c.writeKey, nonce, chunk, nil)
-		if err != nil {
-			return total, err
-		}
+		ciphertext := sealXChaCha20Poly1305Into(c.wbuf[:0], &c.writeKey, nonce, chunk, nil)
 		c.wbuf = ciphertext
 		if err := c.pc.WritePacket(c.ctx, ciphertext); err != nil {
 			return total, err

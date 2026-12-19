@@ -18,10 +18,7 @@ func TestXChaCha20Poly1305Vector(t *testing.T) {
 	var nonce [24]byte
 	copy(nonce[:], nonceBytes)
 
-	got, err := sealXChaCha20Poly1305(&keyArr, nonce, plaintext, aad)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := sealXChaCha20Poly1305(&keyArr, nonce, plaintext, aad)
 	if !bytes.Equal(got, want) {
 		t.Fatalf("seal mismatch:\n got %x\nwant %x", got, want)
 	}

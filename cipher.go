@@ -52,19 +52,23 @@ func poly1305Tag(key *[32]byte, aad, ciphertext []byte) [poly1305.TagSize]byte {
 	return tag
 }
 
+// newXChaChaCipher creates the XChaCha20 stream cipher. The key and nonce are
+// fixed-size arrays, so the only possible error (wrong sizes) cannot occur.
+func newXChaChaCipher(key *[32]byte, nonce [aeadNonceSize]byte) *chacha20.Cipher {
+	c, _ := chacha20.NewUnauthenticatedCipher(key[:], nonce[:])
+	return c
+}
+
 // sealXChaCha20Poly1305 encrypts plaintext with XChaCha20-Poly1305 and
 // returns ciphertext||tag.
-func sealXChaCha20Poly1305(key *[32]byte, nonce [aeadNonceSize]byte, plaintext, aad []byte) ([]byte, error) {
+func sealXChaCha20Poly1305(key *[32]byte, nonce [aeadNonceSize]byte, plaintext, aad []byte) []byte {
 	return sealXChaCha20Poly1305Into(nil, key, nonce, plaintext, aad)
 }
 
 // sealXChaCha20Poly1305Into is sealXChaCha20Poly1305 using dst as storage
 // (after resetting its length to zero).
-func sealXChaCha20Poly1305Into(dst []byte, key *[32]byte, nonce [aeadNonceSize]byte, plaintext, aad []byte) ([]byte, error) {
-	c, err := chacha20.NewUnauthenticatedCipher(key[:], nonce[:])
-	if err != nil {
-		return nil, err
-	}
+func sealXChaCha20Poly1305Into(dst []byte, key *[32]byte, nonce [aeadNonceSize]byte, plaintext, aad []byte) []byte {
+	c := newXChaChaCipher(key, nonce)
 	var polyKey [32]byte
 	var zeros [32]byte
 	c.XORKeyStream(polyKey[:], zeros[:])
@@ -79,7 +83,7 @@ func sealXChaCha20Poly1305Into(dst []byte, key *[32]byte, nonce [aeadNonceSize]b
 	c.XORKeyStream(dst[:len(plaintext)], plaintext)
 	tag := poly1305Tag(&polyKey, aad, dst[:len(plaintext)])
 	copy(dst[len(plaintext):], tag[:])
-	return dst, nil
+	return dst
 }
 
 // openXChaCha20Poly1305 verifies and decrypts ciphertext||tag.
@@ -100,10 +104,7 @@ func openXChaCha20Poly1305InPlace(key *[32]byte, nonce [aeadNonceSize]byte, ciph
 	body := ciphertext[:len(ciphertext)-aeadOverhead]
 	tag := ciphertext[len(ciphertext)-aeadOverhead:]
 
-	c, err := chacha20.NewUnauthenticatedCipher(key[:], nonce[:])
-	if err != nil {
-		return nil, err
-	}
+	c := newXChaChaCipher(key, nonce)
 	var polyKey [32]byte
 	var zeros [32]byte
 	c.XORKeyStream(polyKey[:], zeros[:])

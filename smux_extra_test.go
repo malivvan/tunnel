@@ -252,6 +252,9 @@ func TestMalformedFrames(t *testing.T) {
 		{"psh unknown stream", frame(smuxVersion, cmdPSH, 1, 99, 'x'), nil, false},
 		{"fin unknown stream", frame(smuxVersion, cmdFIN, 0, 99), nil, false},
 		{"upd unknown stream", frame(smuxVersion, cmdUPD, szCmdUPD, 99, udpPayload(0, 1024)...), nil, false},
+		{"valid nop", frame(smuxVersion, cmdNOP, 0, 0), nil, false},
+		{"psh truncated payload", frame(smuxVersion, cmdPSH, 5, 1), nil, false},
+		{"upd truncated payload", frame(smuxVersion, cmdUPD, szCmdUPD, 1), nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

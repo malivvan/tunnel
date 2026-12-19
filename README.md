@@ -27,13 +27,24 @@ package runs directly over a tunnel.
 - [Features](#features)
 - [Installation](#installation)
 - [Quick start](#quick-start)
-- [binco rpc](#binco-rpc)
-- [Arbitrary `io.ReadWriteCloser` transports](#arbitrary-ioreadwritecloser-transports)
-- [js/wasm](#jswasm)
+- [Examples](#examples)
+  - [Server over TLS without net/http](#server-over-tls-without-nethttp)
+  - [Client with browser fingerprint and options](#client-with-browser-fingerprint-and-options)
+  - [Multiplexed raw streams](#multiplexed-raw-streams)
+  - [Server-originated streams](#server-originated-streams)
+  - [Stream deadlines and half-close](#stream-deadlines-and-half-close)
+  - [Per-tunnel handler](#per-tunnel-handler)
+  - [WebSocket server over a custom listener or RWC](#websocket-server-over-a-custom-listener-or-rwc)
+  - [Raw tunnel over any io.ReadWriteCloser](#raw-tunnel-over-any-ioreadwritecloser)
+  - [NetConn adapter](#netconn-adapter)
+  - [WebSocket over an existing connection](#websocket-over-an-existing-connection)
+  - [ListenAndServe convenience](#listenandserve-convenience)
+  - [binco rpc](#binco-rpc)
+  - [Options reference](#options-reference)
+  - [js/wasm](#jswasm)
 - [Protocol and security](#protocol-and-security)
 - [API overview](#api-overview)
-- [Demo](#demo)
-- [Testing](#testing)
+- [Testing and CI](#testing-and-ci)
 - [License](#license)
 
 ## Features
@@ -79,7 +90,53 @@ go get github.com/malivvan/tunnel
 
 ## Quick start
 
-### Server
+```go
+// Server
+srv := tunnel.NewServer(
+	tunnel.WithServerConfig(tunnel.DefaultConfig()),
+	tunnel.WithServerPSK([]byte("change-me")),
+)
+go func() {
+	if err := srv.ListenAndServe(":443", mustTLSConfig()); err != nil {
+		log.Println(err)
+	}
+}()
+for {
+	stream, err := srv.Accept()
+	if err != nil {
+		break
+	}
+	go func(c net.Conn) {
+		defer c.Close()
+		_, _ = io.Copy(c, c)
+	}(stream)
+}
+```
+
+```go
+// Client
+tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel",
+	tunnel.WithProfile("chrome_150"),
+	tunnel.WithPSK([]byte("change-me")),
+)
+if err != nil {
+	log.Fatal(err)
+}
+defer tun.Close()
+
+stream, err := tun.Open()
+if err != nil {
+	log.Fatal(err)
+}
+defer stream.Close()
+_, _ = stream.Write([]byte("hello"))
+```
+
+## Examples
+
+All examples assume `ctx` is a `context.Context` with a reasonable timeout.
+
+### Server over TLS without net/http
 
 ```go
 package main
@@ -94,18 +151,16 @@ import (
 )
 
 func main() {
-	psk := []byte("change-me")
-
 	srv := tunnel.NewServer(
 		tunnel.WithServerConfig(tunnel.DefaultConfig()),
-		tunnel.WithServerPSK(psk),
+		tunnel.WithServerPSK([]byte("change-me")),
 	)
 
-	// Serve WebSocket tunnels over TLS without net/http.
 	rawLn, err := net.Listen("tcp", ":443")
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Terminate TLS with github.com/malivvan/tls; no net/http is involved.
 	ln := tls.NewListener(rawLn, mustTLSConfig())
 	go func() {
 		if err := srv.Serve(ln); err != nil {
@@ -113,9 +168,8 @@ func main() {
 		}
 	}()
 
-	// Accepted streams are ordinary net.Conns.
 	for {
-		conn, err := srv.Accept()
+		conn, err := srv.Accept() // ordinary net.Conn
 		if err != nil {
 			return
 		}
@@ -127,43 +181,266 @@ func main() {
 }
 ```
 
-`Server.ServeConn(conn)` also accepts anything from `io.ReadWriteCloser` to
-`net.Conn`; `Server.ListenAndServe(addr, tlsConfig)` is available for simple
-setups.
-
-### Client
+### Client with browser fingerprint and options
 
 ```go
 tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel",
-	tunnel.WithProfile("chrome_150"),
+	tunnel.WithProfile("chrome_150"), // or "firefox_147", "safari_16_0", ...
 	tunnel.WithPSK([]byte("change-me")),
+	tunnel.WithInsecureSkipVerify(), // e.g. local self-signed servers
+	tunnel.WithHeader("Origin", "https://example.com"),
+	tunnel.WithHandshakeTimeout(10*time.Second),
 )
 if err != nil {
 	log.Fatal(err)
 }
 defer tun.Close()
+```
 
-stream, err := tun.Open() // net.Conn; both sides can Open and Accept
+Use `WithTLSConfig` to supply a custom root CA pool or client certificates:
+
+```go
+roots := x509.NewCertPool()
+roots.AppendCertsFromPEM(caPEM)
+
+tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel",
+	tunnel.WithProfile("chrome_133"),
+	tunnel.WithTLSConfig(&tls.Config{RootCAs: roots, ServerName: "example.com"}),
+)
+```
+
+### Multiplexed raw streams
+
+Both ends can open and accept streams over the same tunnel concurrently:
+
+```go
+// Client opens many streams; each is an independent net.Conn.
+var wg sync.WaitGroup
+for i := 0; i < 8; i++ {
+	wg.Add(1)
+	go func(n int) {
+		defer wg.Done()
+		stream, err := tun.Open()
+		if err != nil {
+			return
+		}
+		defer stream.Close()
+		_, _ = fmt.Fprintf(stream, "request %d", n)
+		resp, _ := io.ReadAll(stream)
+		log.Printf("%d -> %s", n, resp)
+	}(i)
+}
+wg.Wait()
+```
+
+```go
+// Server handles every accepted stream from all tunnels.
+for {
+	stream, err := srv.Accept()
+	if err != nil {
+		return
+	}
+	go handleStream(stream)
+}
+```
+
+### Server-originated streams
+
+A client or server can also accept streams opened by the peer:
+
+```go
+// Server opens a stream to the connected client.
+func (h *handler) onTunnel(tun *tunnel.Tunnel) {
+	stream, err := tun.Open()
+	if err != nil {
+		return
+	}
+	defer stream.Close()
+	_, _ = stream.Write([]byte("server push"))
+}
+```
+
+```go
+// Client accepts streams opened by the server.
+go func() {
+	for {
+		stream, err := tun.Accept()
+		if err != nil {
+			return
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			data, _ := io.ReadAll(c)
+			log.Printf("server sent: %s", data)
+		}(stream)
+	}
+}()
+```
+
+### Stream deadlines and half-close
+
+Streams implement `net.Conn` deadlines and TCP-style `CloseWrite`
+half-close:
+
+```go
+stream, _ := tun.Open()
+defer stream.Close()
+
+if err := stream.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	log.Fatal(err)
+}
+if _, err := stream.Write([]byte("request")); err != nil {
+	log.Fatal(err)
+}
+if half, ok := stream.(interface{ CloseWrite() error }); ok {
+	if err := half.CloseWrite(); err != nil {
+		log.Fatal(err)
+	}
+}
+response, err := io.ReadAll(stream) // EOF after the peer half-closes
+```
+
+### Per-tunnel handler
+
+Use `WithTunnelHandler` to own each tunnel instead of relying on
+`Server.Accept`:
+
+```go
+srv := tunnel.NewServer(
+	tunnel.WithServerConfig(tunnel.DefaultConfig()),
+	tunnel.WithServerPSK([]byte("change-me")),
+	tunnel.WithTunnelHandler(func(tun *tunnel.Tunnel) {
+		for {
+			stream, err := tun.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				_, _ = io.Copy(c, c)
+			}(stream)
+		}
+	}),
+)
+go srv.Serve(ln)
+```
+
+### WebSocket server over a custom listener or RWC
+
+`Server.ServeConn` accepts anything from `io.ReadWriteCloser` to `net.Conn`:
+
+```go
+// From a raw TCP listener wrapped in TLS:
+go func() {
+	for {
+		conn, err := rawLn.Accept()
+		if err != nil {
+			return
+		}
+		go func(c net.Conn) {
+			_ = srv.ServeConn(tls.Server(c, mustTLSConfig()))
+		}(conn)
+	}
+}()
+
+// Or pass a plain io.ReadWriteCloser directly:
+srv.ServeConn(myRWC)
+```
+
+### Raw tunnel over any io.ReadWriteCloser
+
+Construct an encrypted multiplexed tunnel directly over any established
+connection without a WebSocket upgrade (useful for custom transports, in-memory
+pipes and tests):
+
+```go
+// Client and server sides over a net.Pipe (or any io.ReadWriteCloser).
+clientConn, serverConn := net.Pipe()
+clientCh := make(chan *tunnel.Tunnel, 1)
+serverCh := make(chan *tunnel.Tunnel, 1)
+go func() {
+	t, err := tunnel.NewServerConn(serverConn,
+		tunnel.WithServerConfig(tunnel.DefaultConfig()))
+	if err == nil {
+		serverCh <- t
+	}
+}()
+go func() {
+	t, err := tunnel.NewClient(clientConn,
+		tunnel.WithConfig(tunnel.DefaultConfig()))
+	if err == nil {
+		clientCh <- t
+	}
+}()
+clientTun := <-clientCh
+serverTun := <-serverCh
+```
+
+A configured `Server` can build a raw server-role tunnel with `NewTunnel`:
+
+```go
+tun, err := srv.NewTunnel(rwc)
 if err != nil {
 	log.Fatal(err)
 }
-defer stream.Close()
-
-_, _ = stream.Write([]byte("hello"))
 ```
 
-Additional options: `WithConfig`, `WithInsecureSkipVerify`, `WithTLSConfig`,
-`WithHeader`, `WithHandshakeTimeout`. An empty or unknown profile name falls
-back to the default Chrome profile.
+### NetConn adapter
 
-## binco rpc
-
-`*Server` implements `net.Listener` for streams accepted from all tunnels, and
-`*Tunnel` implements `net.Listener` for streams of a single tunnel.
-`(*Tunnel).Dialer()` opens a new multiplexed stream for each rpc connection.
+`NetConn` turns any `io.ReadWriteCloser` into a `net.Conn`:
 
 ```go
-// Server
+// Delegates LocalAddr/RemoteAddr and deadline methods when available;
+// falls back to non-nil addresses and emulated deadlines otherwise.
+nc := tunnel.NetConn(rwc)
+
+// Expired emulated deadlines close the underlying connection to interrupt
+// blocked I/O and report os.ErrDeadlineExceeded.
+_ = nc.SetReadDeadline(time.Now().Add(time.Second))
+```
+
+### WebSocket over an existing connection
+
+`DialConn` performs the browser-fingerprinted WebSocket upgrade and tunnel
+handshake over an already connected `io.ReadWriteCloser` or `net.Conn`:
+
+```go
+rawConn, err := dialer.DialContext(ctx, "tcp", "example.com:443")
+if err != nil {
+	log.Fatal(err)
+}
+tun, err := tunnel.DialConn(ctx, rawConn, "wss://example.com/tunnel",
+	tunnel.WithProfile("chrome_150"),
+	tunnel.WithPSK([]byte("change-me")),
+)
+if err != nil {
+	log.Fatal(err) // transports are closed on handshake failure
+}
+defer tun.Close()
+```
+
+For `wss://` and `https://` URLs the provided connection is wrapped with the
+selected uTLS ClientHello before the WebSocket upgrade.
+
+### ListenAndServe convenience
+
+```go
+srv := tunnel.NewServer(
+	tunnel.WithServerConfig(tunnel.DefaultConfig()),
+	tunnel.WithServerPSK([]byte("change-me")),
+)
+// tlsConfig may be nil for plain ws://.
+if err := srv.ListenAndServe(":443", mustTLSConfig()); err != nil {
+	log.Println(err)
+}
+```
+
+### binco rpc
+
+Serve `binco/rpc` on streams from all tunnels with `*Server` (or on streams
+from one tunnel with `*Tunnel`):
+
+```go
 rpcServer := rpc.NewServer()
 rpcServer.Handler.Handle("Echo", func(ctx *rpc.Request) {
 	var v string
@@ -174,13 +451,18 @@ rpcServer.Handler.Handle("Echo", func(ctx *rpc.Request) {
 	ctx.Write("echo: " + v)
 })
 
-go rpcServer.Serve(tunnelServer) // tunnelServer is a *tunnel.Server
+// Server implements net.Listener, so either form works:
+go rpcServer.Serve(tunnelServer)          // tunnelServer is *tunnel.Server
+// or:
+go tunnelServer.ServeRPC(rpcServer)
 ```
 
+Connect with `DialRPC`:
+
 ```go
-// Client
 client, tun, err := tunnel.DialRPC(ctx, "wss://example.com/tunnel", nil,
 	tunnel.WithProfile("chrome_150"),
+	tunnel.WithPSK([]byte("change-me")),
 )
 if err != nil {
 	log.Fatal(err)
@@ -189,44 +471,60 @@ defer tun.Close()
 defer client.Stop()
 
 var rsp string
-err = client.Call("Echo", "hello", &rsp, 5*time.Second)
+if err := client.Call("Echo", "hello", &rsp, 5*time.Second); err != nil {
+	log.Fatal(err)
+}
+log.Println(rsp)
 ```
 
-`Server.ServeRPC(rpcServer)` and `Tunnel.ServeRPC(rpcServer)` are shorthands
-for `rpcServer.Serve(listener)`.
-
-## Arbitrary `io.ReadWriteCloser` transports
+Multiple rpc clients can share one tunnel; each `Dialer()` call opens a fresh
+stream, so `rpc.Client` reconnects do not redo the tunnel handshake:
 
 ```go
-// Adapt a plain RWC to net.Conn: available deadline/address methods are
-// delegated, missing ones are emulated (deadline expiry closes the transport
-// to interrupt blocked I/O) and addresses always fall back to non-nil values.
-nc := tunnel.NetConn(rwc)
-
-// Raw encrypted tunnel directly over any RWC or net.Conn (no WebSocket).
-client, err := tunnel.NewClient(rwc, tunnel.WithConfig(cfg), tunnel.WithPSK(psk))
-server, err := tunnel.NewServerConn(rwc,
-	tunnel.WithServerConfig(cfg), tunnel.WithServerPSK(psk))
-
-// Or perform the WebSocket client handshake over an existing connection.
-// wss/https URLs are wrapped with the selected uTLS fingerprint.
-client, err = tunnel.DialConn(ctx, rwcOrNetConn, "wss://example.com/tunnel",
-	tunnel.WithProfile("chrome_150"))
-
-// Server-side WebSocket upgrade over an RWC, or a raw tunnel using the
-// server's configuration.
-srv.ServeConn(rwcOrNetConn)
-server, err = srv.NewTunnel(rwc)
+client1, err := rpc.NewClient(tun.Dialer(), clientHandler)
+client2, err := rpc.NewClient(tun.Dialer())
 ```
 
-## js/wasm
+On a single accepted tunnel, serve rpc with `tun.ServeRPC`:
+
+```go
+srv := tunnel.NewServer(tunnel.WithTunnelHandler(func(tun *tunnel.Tunnel) {
+	_ = tun.ServeRPC(rpcServer)
+}))
+```
+
+### Options reference
+
+```go
+// Dial / DialConn / NewClient / DialRPC options
+tunnel.WithConfig(cfg)              // smux/framing/heartbeat configuration
+tunnel.WithPSK(psk)                 // mix a pre-shared key into the handshake
+tunnel.WithProfile("chrome_150")    // browser TLS/WebSocket fingerprint (desktop)
+tunnel.WithInsecureSkipVerify()     // skip TLS verification (desktop)
+tunnel.WithTLSConfig(tlsConfig)     // base TLS config (desktop)
+tunnel.WithHeader(key, value)       // extra WebSocket upgrade header (desktop, repeatable)
+tunnel.WithHandshakeTimeout(d)      // bound the post-WebSocket handshake
+
+// Server / NewServerConn / NewTunnel options
+tunnel.WithServerConfig(cfg)
+tunnel.WithServerPSK(psk)
+tunnel.WithOriginPatterns("example.com", "*.example.org")
+tunnel.WithAllowAnyOrigin()
+tunnel.WithTunnelHandler(func(*tunnel.Tunnel))
+```
+
+### js/wasm
 
 On `GOOS=js GOARCH=wasm` the browser owns the WebSocket transport and TLS
 fingerprint. The public client API is identical to desktop:
 
 ```go
 tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel")
+if err != nil {
+	log.Fatal(err)
+}
 stream, err := tun.Open()
+
 client, tun, err := tunnel.DialRPC(ctx, "wss://example.com/tunnel", nil)
 ```
 
@@ -273,30 +571,31 @@ verifies WebSocket origins by default; use `WithOriginPatterns` or
 | `Tunnel.Open()` / `Tunnel.Accept()` | Open or accept a multiplexed stream (`net.Conn`). |
 | `Tunnel.Dialer()` / `DialRPC(...)` | Use a tunnel with `binco/rpc`. |
 | `Server.Serve`, `ServeConn`, `ListenAndServe` | Accept raw connections and upgrade them to tunnels. |
+| `Server.NewTunnel(rwc)` | Build a raw server-role tunnel with the server's configuration. |
 | `Server.Accept` / `Tunnel.Accept` | `net.Listener.Accept` over tunnel streams. |
 
-## Demo
-
-```sh
-go run ./demo
-```
-
-The demo starts a self-signed WSS echo server and a binco rpc server, connects
-with a Chrome-mimicking client, echoes three multiplexed streams and calls an
-rpc method over the tunnel.
-
-## Testing
+## Testing and CI
 
 ```sh
 go test ./...
 go test -race ./...
 go test -cover ./...
+go test -run '^$' -bench . -benchmem ./...
 GOOS=js GOARCH=wasm go build ./...
 go vet ./...
 ```
 
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs `go vet`, the
+race-enabled test suite with coverage, the js/wasm build and benchmarks. When
+those checks pass on `master`/`main` (or on manual dispatch), it automatically
+creates the next SemVer release, using the SemVer tag as the release name and
+a body containing the changelog since the previous tag plus the benchmark
+results.
+
 Local development uses `replace` directives in `go.mod` pointing at sibling
-checkouts of `client`, `crypto`, `http`, `tls` and `binco`.
+checkouts of `client`, `crypto`, `http`, `tls` and `binco`; the CI workflow
+checks out those repositories into `deps/` and rewrites the replacements for
+the build.
 
 ## License
 

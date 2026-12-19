@@ -1,0 +1,190 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: SemVer component to bump for the next release
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout binco
+        uses: actions/checkout@v4
+        with:
+          repository: malivvan/binco
+          path: deps/binco
+
+      - name: Checkout client
+        uses: actions/checkout@v4
+        with:
+          repository: malivvan/client
+          path: deps/client
+
+      - name: Checkout crypto
+        uses: actions/checkout@v4
+        with:
+          repository: malivvan/crypto
+          path: deps/crypto
+
+      - name: Checkout http
+        uses: actions/checkout@v4
+        with:
+          repository: malivvan/http
+          path: deps/http
+
+      - name: Checkout tls
+        uses: actions/checkout@v4
+        with:
+          repository: malivvan/tls
+          path: deps/tls
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Point module replacements at sibling checkouts
+        run: |
+          go mod edit -replace github.com/malivvan/binco=./deps/binco
+          go mod edit -replace github.com/malivvan/client=./deps/client
+          go mod edit -replace github.com/malivvan/crypto=./deps/crypto
+          go mod edit -replace github.com/malivvan/http=./deps/http
+          go mod edit -replace github.com/malivvan/tls=./deps/tls
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test with race detector and coverage
+        run: go test -race -count=1 -covermode=atomic -coverprofile=coverage.out -timeout 120s ./...
+
+      - name: Build js/wasm
+        run: GOOS=js GOARCH=wasm go build ./...
+
+      - name: Benchmarks
+        run: go test -run '^$' -bench . -benchmem -benchtime=1s ./... | tee benchmarks.txt
+
+      - name: Upload CI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts
+          path: |
+            benchmarks.txt
+            coverage.out
+
+  release:
+    name: Create Release
+    needs: test
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download CI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-artifacts
+
+      - name: Determine next SemVer
+        id: version
+        env:
+          BUMP: ${{ github.event.inputs.bump || 'patch' }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          latest="$(git tag --list 'v*' --sort=-v:refname | head -n1 || true)"
+          if [ -n "$latest" ] && [ "$(git rev-list -n1 "$latest")" = "$(git rev-parse HEAD)" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "version=$latest" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$latest" ]; then
+            version="v1.0.0"
+          else
+            base="${latest#v}"
+            IFS='.' read -r major minor patch <<< "$base"
+            major=${major:-0}
+            minor=${minor:-0}
+            patch=${patch:-0}
+            case "$BUMP" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              patch) patch=$((patch + 1)) ;;
+              *) echo "unknown bump: $BUMP"; exit 1 ;;
+            esac
+            version="v${major}.${minor}.${patch}"
+          fi
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "computed version is not SemVer: $version"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build changelog and release body
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          previous="$(git tag --list 'v*' --sort=-v:refname | head -n1 || true)"
+          {
+            echo "## Changelog"
+            echo
+            if [ -n "$previous" ]; then
+              git log --pretty=format:'- %s (%h)' "${previous}..HEAD"
+            else
+              git log --pretty=format:'- %s (%h)' HEAD
+            fi
+            echo
+            echo
+            echo "## Benchmarks"
+            echo
+            echo '```'
+            cat benchmarks.txt
+            echo '```'
+          } > release-body.md
+          echo "Release body for $VERSION:"
+          cat release-body.md
+
+      - name: Create GitHub release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "$VERSION" \
+            --title "$VERSION" \
+            --notes-file release-body.md \
+            --target "$GITHUB_SHA"

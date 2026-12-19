@@ -244,10 +244,7 @@ func (s *muxSession) AcceptStream() (*muxStream, error) {
 		}
 		return st, nil
 	case <-s.done:
-		if err := s.err(); err != nil {
-			return nil, err
-		}
-		return nil, io.ErrClosedPipe
+		return nil, s.err()
 	}
 }
 
@@ -269,9 +266,6 @@ func (s *muxSession) streamClosed(sid uint32) {
 }
 
 func (s *muxSession) writeFrame(cmd byte, sid uint32, data []byte) error {
-	if s.isClosed() {
-		return s.err()
-	}
 	if len(data) > 65535 {
 		return fmt.Errorf("%w: frame payload too large", errSmuxProtocol)
 	}
@@ -666,10 +660,7 @@ func (st *muxStream) waitRead() error {
 		if st.forcedClose.Load() {
 			return io.ErrClosedPipe
 		}
-		if err := st.sess.err(); err != nil {
-			return err
-		}
-		return io.ErrClosedPipe
+		return st.sess.err()
 	case <-st.readDeadline.Done():
 		if st.forcedClose.Load() {
 			return io.ErrClosedPipe
@@ -785,9 +776,6 @@ func (st *muxStream) Write(b []byte) (int, error) {
 		if err := st.checkWrite(); err != nil {
 			return sent, err
 		}
-		if err := st.sess.err(); err != nil {
-			return sent, err
-		}
 	}
 	return sent, nil
 }
@@ -857,10 +845,11 @@ func (st *muxStream) RemoteAddr() net.Addr {
 }
 
 func (st *muxStream) SetDeadline(t time.Time) error {
-	if err := st.SetReadDeadline(t); err != nil {
-		return err
-	}
-	return st.SetWriteDeadline(t)
+	st.readDeadline.Set(t)
+	st.wakeReader()
+	st.writeDeadline.Set(t)
+	st.wakeWriter()
+	return nil
 }
 
 func (st *muxStream) SetReadDeadline(t time.Time) error {

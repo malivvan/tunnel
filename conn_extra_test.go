@@ -128,14 +128,8 @@ func TestSecureConnRoundTripAndChunking(t *testing.T) {
 func TestSecureConnSkipsEmptyPlaintext(t *testing.T) {
 	var key [32]byte
 	key[0] = 42
-	empty, err := sealXChaCha20Poly1305(&key, xnonce(0), []byte{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg, err := sealXChaCha20Poly1305(&key, xnonce(1), []byte("hi"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	empty := sealXChaCha20Poly1305(&key, xnonce(0), []byte{}, nil)
+	msg := sealXChaCha20Poly1305(&key, xnonce(1), []byte("hi"), nil)
 	pc := &fakePacketConn{}
 	pc.packets = [][]byte{empty, msg}
 	sc := newSecureConn(pc, key, key, 8, nil, nil)

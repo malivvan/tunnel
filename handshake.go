@@ -44,10 +44,6 @@ func clientHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: ml-kem key: %v", errHandshake, err)
 	}
 	ekBytes := dk.EncapsulationKey().Bytes()
-	if len(ekBytes) != mlkem768PubSize {
-		return readKey, writeKey, fmt.Errorf("%w: unexpected ml-kem public key size %d", errHandshake, len(ekBytes))
-	}
-
 	clientHello := make([]byte, clientHelloSize)
 	off := 0
 	clientHello[off] = handshakeVersion
@@ -87,15 +83,10 @@ func clientHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 	if ok := x25519.Shared(&xShared, &xPriv, &serverPub); !ok {
 		return readKey, writeKey, fmt.Errorf("%w: invalid x25519 public key", errHandshake)
 	}
-	mlShared, err := dk.Decapsulate(ct)
-	if err != nil {
-		return readKey, writeKey, fmt.Errorf("%w: ml-kem decapsulation: %v", errHandshake, err)
-	}
+	// ct is always mlkem768CtSize bytes, so Decapsulate cannot fail.
+	mlShared, _ := dk.Decapsulate(ct)
 
-	c2s, s2c, err := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
-	if err != nil {
-		return readKey, writeKey, err
-	}
+	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
 	return s2c, c2s, nil
 }
 
@@ -125,9 +116,6 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: ml-kem public key: %v", errHandshake, err)
 	}
 	mlShared, ct := clientEK.Encapsulate()
-	if len(mlShared) != 32 || len(ct) != mlkem768CtSize {
-		return readKey, writeKey, fmt.Errorf("%w: unexpected ml-kem encapsulation sizes", errHandshake)
-	}
 
 	var xPriv, xPub x25519.Key
 	if _, err := io.ReadFull(rand.Reader, xPriv[:]); err != nil {
@@ -157,10 +145,7 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: write server hello: %v", errHandshake, err)
 	}
 
-	c2s, s2c, err := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
-	if err != nil {
-		return readKey, writeKey, err
-	}
+	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
 	return c2s, s2c, nil
 }
 
@@ -172,7 +157,7 @@ func readHandshakeMessage(ctx context.Context, pc packetConn) ([]byte, error) {
 	return data, nil
 }
 
-func deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared, mlShared, psk []byte) (c2s, s2c [32]byte, err error) {
+func deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared, mlShared, psk []byte) (c2s, s2c [32]byte) {
 	secret := make([]byte, 0, len(xShared)+len(mlShared)+len(psk))
 	secret = append(secret, xShared...)
 	secret = append(secret, mlShared...)
@@ -189,11 +174,10 @@ func deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xSh
 	info = append(info, clientRandom...)
 	info = append(info, serverRandom...)
 
+	// HKDF-Expand with SHA-256 can produce well over 64 bytes without error.
 	var out [64]byte
-	if _, err := io.ReadFull(hkdf.New(sha256.New, secret, salt[:], info), out[:]); err != nil {
-		return c2s, s2c, fmt.Errorf("%w: key derivation: %v", errHandshake, err)
-	}
+	_, _ = io.ReadFull(hkdf.New(sha256.New, secret, salt[:], info), out[:])
 	copy(c2s[:], out[:32])
 	copy(s2c[:], out[32:])
-	return c2s, s2c, nil
+	return c2s, s2c
 }

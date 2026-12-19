@@ -26,10 +26,6 @@ func (s *Server) ServeConn(raw io.ReadWriteCloser) error {
 		return s.cfgErr
 	}
 	conn := NetConn(raw)
-	if conn == nil {
-		_ = raw.Close()
-		return errNilConn
-	}
 	if !s.registerConn(conn) {
 		_ = conn.Close()
 		return net.ErrClosed
