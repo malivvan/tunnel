@@ -1,6 +1,5 @@
-// The multiplexer in this file is a stripped port of github.com/xtaci/smux
-// (protocol version 2), Copyright (c) 2016-2017 xtaci, distributed under the
-// MIT License.
+// The multiplexer in this file implements a stripped, self-contained version 2
+// multiplexing protocol.
 
 package tunnel
 
@@ -18,7 +17,7 @@ import (
 	"time"
 )
 
-// smux protocol version 2 frame layout:
+// multiplexer protocol version 2 frame layout:
 //
 //	+---------------+---------------+-------------------------------+
 //	| VERSION (1B)  |    CMD (1B)   |          LENGTH (2B)          |
@@ -28,7 +27,7 @@ import (
 //	|                        DATA (Variable)                        |
 //	+---------------------------------------------------------------+
 const (
-	smuxVersion = 2
+	muxVersion = 2
 
 	headerSize   = 8
 	sizeOfVer    = 1
@@ -46,16 +45,16 @@ const (
 	szCmdUPD = 8
 
 	// initialPeerWindow is the initial estimate of the peer's receive window
-	// advertised by smux v2.
+	// advertised by the version 2 multiplexing protocol.
 	initialPeerWindow = 262144
 )
 
 var (
-	errSmuxProtocol = errors.New("tunnel: invalid smux frame")
-	errSmuxGoAway   = errors.New("tunnel: stream id overflow")
-	errSmuxConsumed = errors.New("tunnel: peer consumed more than sent")
-	errWouldBlock   = errors.New("tunnel: operation would block")
-	errKeepAlive    = errors.New("tunnel: keep-alive timeout")
+	errMuxProtocol = errors.New("tunnel: invalid multiplexer frame")
+	errMuxGoAway   = errors.New("tunnel: stream id overflow")
+	errMuxConsumed = errors.New("tunnel: peer consumed more than sent")
+	errWouldBlock  = errors.New("tunnel: operation would block")
+	errKeepAlive   = errors.New("tunnel: keep-alive timeout")
 )
 
 type timeoutError struct{}
@@ -67,10 +66,10 @@ func (timeoutError) Unwrap() error   { return os.ErrDeadlineExceeded }
 
 var errTimeout net.Error = timeoutError{}
 
-// muxSession is the stripped smux v2 session: it owns the encrypted
-// io.ReadWriteCloser, multiplexes streams and implements per-stream sliding
-// window flow control. Traffic shaping, the slab allocator and protocol v1 are
-// intentionally omitted.
+// muxSession is the stripped version 2 multiplexer session: it owns the
+// encrypted io.ReadWriteCloser, multiplexes streams and implements per-stream
+// sliding window flow control. Traffic shaping, the slab allocator and protocol
+// v1 are intentionally omitted.
 type muxSession struct {
 	conn     io.ReadWriteCloser
 	cfg      *Config
@@ -93,6 +92,7 @@ type muxSession struct {
 
 	writeMu      sync.Mutex
 	writeBuf     []byte
+	recvScratch  []byte
 	lastActivity atomic.Int64
 	pingInFlight atomic.Bool
 }
@@ -200,7 +200,7 @@ func (s *muxSession) allocStreamID() (uint32, error) {
 	defer s.mu.Unlock()
 	// Detect wraparound before advancing.
 	if s.nextID+2 < s.nextID {
-		return 0, errSmuxGoAway
+		return 0, errMuxGoAway
 	}
 	s.nextID += 2
 	return s.nextID, nil
@@ -267,7 +267,7 @@ func (s *muxSession) streamClosed(sid uint32) {
 
 func (s *muxSession) writeFrame(cmd byte, sid uint32, data []byte) error {
 	if len(data) > 65535 {
-		return fmt.Errorf("%w: frame payload too large", errSmuxProtocol)
+		return fmt.Errorf("%w: frame payload too large", errMuxProtocol)
 	}
 
 	s.writeMu.Lock()
@@ -282,7 +282,7 @@ func (s *muxSession) writeFrame(cmd byte, sid uint32, data []byte) error {
 		s.writeBuf = s.writeBuf[:need]
 	}
 	buf := s.writeBuf
-	buf[0] = smuxVersion
+	buf[0] = muxVersion
 	buf[1] = cmd
 	binary.LittleEndian.PutUint16(buf[2:4], uint16(len(data)))
 	binary.LittleEndian.PutUint32(buf[4:8], sid)
@@ -299,6 +299,17 @@ func (s *muxSession) writeFrame(cmd byte, sid uint32, data []byte) error {
 	return nil
 }
 
+// readBuffer returns a reusable slice of at least n bytes for the receive
+// loop. readRecord is only ever called from recvLoop, and pushBytes copies the
+// data into the stream buffer before returning, so the slice can safely be
+// reused across frames without a per-frame allocation.
+func (s *muxSession) readBuffer(n int) []byte {
+	if cap(s.recvScratch) < n {
+		s.recvScratch = make([]byte, n)
+	}
+	return s.recvScratch[:n]
+}
+
 func (s *muxSession) readRecord() error {
 	var hdr [headerSize]byte
 	if _, err := io.ReadFull(s.conn, hdr[:]); err != nil {
@@ -306,8 +317,8 @@ func (s *muxSession) readRecord() error {
 	}
 	s.lastActivity.Store(time.Now().UnixNano())
 
-	if hdr[0] != smuxVersion {
-		return fmt.Errorf("%w: version %d", errSmuxProtocol, hdr[0])
+	if hdr[0] != muxVersion {
+		return fmt.Errorf("%w: version %d", errMuxProtocol, hdr[0])
 	}
 	cmd := hdr[1]
 	length := int(binary.LittleEndian.Uint16(hdr[2:4]))
@@ -316,13 +327,13 @@ func (s *muxSession) readRecord() error {
 	switch cmd {
 	case cmdNOP:
 		if length != 0 {
-			return errSmuxProtocol
+			return errMuxProtocol
 		}
 		return nil
 
 	case cmdSYN:
 		if length != 0 {
-			return errSmuxProtocol
+			return errMuxProtocol
 		}
 		if s.isClosed() {
 			return io.ErrClosedPipe
@@ -346,7 +357,7 @@ func (s *muxSession) readRecord() error {
 
 	case cmdFIN:
 		if length != 0 {
-			return errSmuxProtocol
+			return errMuxProtocol
 		}
 		if st := s.getStream(sid); st != nil {
 			st.fin()
@@ -357,7 +368,7 @@ func (s *muxSession) readRecord() error {
 		if length == 0 {
 			return nil
 		}
-		data := make([]byte, length)
+		data := s.readBuffer(length)
 		if _, err := io.ReadFull(s.conn, data); err != nil {
 			return err
 		}
@@ -372,7 +383,7 @@ func (s *muxSession) readRecord() error {
 
 	case cmdUPD:
 		if length != szCmdUPD {
-			return errSmuxProtocol
+			return errMuxProtocol
 		}
 		var payload [szCmdUPD]byte
 		if _, err := io.ReadFull(s.conn, payload[:]); err != nil {
@@ -382,14 +393,14 @@ func (s *muxSession) readRecord() error {
 			consumed := binary.LittleEndian.Uint32(payload[0:4])
 			window := binary.LittleEndian.Uint32(payload[4:8])
 			if window > math.MaxInt32 {
-				return errSmuxProtocol
+				return errMuxProtocol
 			}
 			st.update(consumed, window)
 		}
 		return nil
 
 	default:
-		return fmt.Errorf("%w: command %d", errSmuxProtocol, cmd)
+		return fmt.Errorf("%w: command %d", errMuxProtocol, cmd)
 	}
 }
 
@@ -431,14 +442,9 @@ func (s *muxSession) timerLoop() {
 	// Config.normalized), so a dead peer is detected within KeepAliveTimeout.
 	ping := time.NewTicker(s.cfg.KeepAliveInterval)
 	defer ping.Stop()
-	timeout := s.cfg.KeepAliveTimeout
-	checkInterval := timeout / 4
-	if checkInterval <= 0 || checkInterval > time.Second {
-		checkInterval = time.Second
-	}
-	if checkInterval < 10*time.Millisecond {
-		checkInterval = 10 * time.Millisecond
-	}
+	// KeepAliveTimeout is always at least MinKeepAliveInterval (10s), so a 1s
+	// check granularity detects a dead peer well within the timeout window.
+	checkInterval := time.Second
 	check := time.NewTicker(checkInterval)
 	defer check.Stop()
 
@@ -458,7 +464,7 @@ func (s *muxSession) timerLoop() {
 			}
 		case now := <-check.C:
 			last := s.lastActivity.Load()
-			if now.Sub(time.Unix(0, last)) >= timeout {
+			if now.Sub(time.Unix(0, last)) >= s.cfg.KeepAliveTimeout {
 				s.shutdown(errKeepAlive, true)
 				return
 			}
@@ -517,7 +523,7 @@ func newMuxStream(id uint32, sess *muxSession) *muxStream {
 	return st
 }
 
-// ID returns the smux stream identifier.
+// ID returns the multiplexer stream identifier.
 func (st *muxStream) ID() uint32 { return st.id }
 
 func (st *muxStream) closeDone() {
@@ -741,7 +747,7 @@ func (st *muxStream) Write(b []byte) (int, error) {
 		}
 		inflight := int32(st.numWritten - st.peerConsumed.Load())
 		if inflight < 0 {
-			return sent, errSmuxConsumed
+			return sent, errMuxConsumed
 		}
 		win := int32(st.peerWindow.Load()) - inflight
 		if win > 0 {

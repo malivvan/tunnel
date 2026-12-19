@@ -77,7 +77,7 @@ func TestStreamIDAndAddressFallback(t *testing.T) {
 
 func TestAllocStreamIDOverflow(t *testing.T) {
 	s := &muxSession{nextID: math.MaxUint32}
-	if _, err := s.allocStreamID(); !errors.Is(err, errSmuxGoAway) {
+	if _, err := s.allocStreamID(); !errors.Is(err, errMuxGoAway) {
 		t.Fatalf("overflow error = %v", err)
 	}
 	s = &muxSession{nextID: 1}
@@ -89,7 +89,7 @@ func TestAllocStreamIDOverflow(t *testing.T) {
 
 func TestWriteFrameErrors(t *testing.T) {
 	client, _ := newMuxPair(t, DefaultConfig())
-	if err := client.writeFrame(cmdPSH, 1, make([]byte, 65536)); !errors.Is(err, errSmuxProtocol) {
+	if err := client.writeFrame(cmdPSH, 1, make([]byte, 65536)); !errors.Is(err, errMuxProtocol) {
 		t.Fatalf("large frame error = %v", err)
 	}
 
@@ -229,7 +229,7 @@ func TestMalformedFrames(t *testing.T) {
 	}
 	updOverflow := make([]byte, 8)
 	binary.LittleEndian.PutUint32(updOverflow[4:8], math.MaxInt32+1)
-	upd := frame(smuxVersion, cmdUPD, szCmdUPD, 1, updOverflow...)
+	upd := frame(muxVersion, cmdUPD, szCmdUPD, 1, updOverflow...)
 
 	cases := []struct {
 		name      string
@@ -238,23 +238,23 @@ func TestMalformedFrames(t *testing.T) {
 		wantProto bool
 	}{
 		{"bad version", frame(3, cmdNOP, 0, 0), nil, true},
-		{"nop with payload", frame(smuxVersion, cmdNOP, 1, 0), nil, true},
-		{"syn with payload", frame(smuxVersion, cmdSYN, 1, 1), nil, true},
-		{"fin with payload", frame(smuxVersion, cmdFIN, 1, 1), nil, true},
-		{"upd wrong length", frame(smuxVersion, cmdUPD, 4, 1), nil, true},
-		{"unknown command", frame(smuxVersion, 99, 0, 0), nil, true},
+		{"nop with payload", frame(muxVersion, cmdNOP, 1, 0), nil, true},
+		{"syn with payload", frame(muxVersion, cmdSYN, 1, 1), nil, true},
+		{"fin with payload", frame(muxVersion, cmdFIN, 1, 1), nil, true},
+		{"upd wrong length", frame(muxVersion, cmdUPD, 4, 1), nil, true},
+		{"unknown command", frame(muxVersion, 99, 0, 0), nil, true},
 		{"upd window overflow", upd, func(s *muxSession) {
 			s.mu.Lock()
 			s.streams[1] = newMuxStream(1, s)
 			s.mu.Unlock()
 		}, true},
-		{"psh zero length", frame(smuxVersion, cmdPSH, 0, 1), nil, false},
-		{"psh unknown stream", frame(smuxVersion, cmdPSH, 1, 99, 'x'), nil, false},
-		{"fin unknown stream", frame(smuxVersion, cmdFIN, 0, 99), nil, false},
-		{"upd unknown stream", frame(smuxVersion, cmdUPD, szCmdUPD, 99, udpPayload(0, 1024)...), nil, false},
-		{"valid nop", frame(smuxVersion, cmdNOP, 0, 0), nil, false},
-		{"psh truncated payload", frame(smuxVersion, cmdPSH, 5, 1), nil, false},
-		{"upd truncated payload", frame(smuxVersion, cmdUPD, szCmdUPD, 1), nil, false},
+		{"psh zero length", frame(muxVersion, cmdPSH, 0, 1), nil, false},
+		{"psh unknown stream", frame(muxVersion, cmdPSH, 1, 99, 'x'), nil, false},
+		{"fin unknown stream", frame(muxVersion, cmdFIN, 0, 99), nil, false},
+		{"upd unknown stream", frame(muxVersion, cmdUPD, szCmdUPD, 99, udpPayload(0, 1024)...), nil, false},
+		{"valid nop", frame(muxVersion, cmdNOP, 0, 0), nil, false},
+		{"psh truncated payload", frame(muxVersion, cmdPSH, 5, 1), nil, false},
+		{"upd truncated payload", frame(muxVersion, cmdUPD, szCmdUPD, 1), nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -273,10 +273,10 @@ func TestMalformedFrames(t *testing.T) {
 				t.Fatal("session did not terminate")
 			}
 			err := sess.err()
-			if tc.wantProto && !errors.Is(err, errSmuxProtocol) {
+			if tc.wantProto && !errors.Is(err, errMuxProtocol) {
 				t.Fatalf("error = %v, want protocol error", err)
 			}
-			if !tc.wantProto && errors.Is(err, errSmuxProtocol) {
+			if !tc.wantProto && errors.Is(err, errMuxProtocol) {
 				t.Fatalf("unexpected protocol error: %v", err)
 			}
 			_ = sess.Close()
@@ -289,7 +289,7 @@ func TestDuplicateSYNIgnored(t *testing.T) {
 	sess := newMuxSession(a, DefaultConfig(), true)
 	go func() {
 		frame := make([]byte, headerSize)
-		frame[0] = smuxVersion
+		frame[0] = muxVersion
 		frame[1] = cmdSYN
 		binary.LittleEndian.PutUint32(frame[4:8], 7)
 		_, _ = b.Write(frame)
@@ -379,7 +379,7 @@ func TestStreamDeadlinesAndWriteErrors(t *testing.T) {
 
 	// Peer-consumed > written triggers ErrConsumed.
 	st.peerConsumed.Store(1)
-	if _, err := st.Write([]byte("x")); !errors.Is(err, errSmuxConsumed) {
+	if _, err := st.Write([]byte("x")); !errors.Is(err, errMuxConsumed) {
 		t.Fatalf("expected consumed error, got %v", err)
 	}
 	st.peerConsumed.Store(0)

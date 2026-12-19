@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/textproto"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -83,6 +84,35 @@ func CloseStatus(err error) StatusCode {
 // Header is a minimal HTTP header map (accepted for API compatibility; the
 // browser controls WebSocket handshake headers).
 type Header map[string][]string
+
+func (h Header) Get(key string) string {
+	vs := h[textproto.CanonicalMIMEHeaderKey(key)]
+	if len(vs) == 0 {
+		return ""
+	}
+	return vs[0]
+}
+
+func (h Header) Values(key string) []string {
+	return h[textproto.CanonicalMIMEHeaderKey(key)]
+}
+
+func (h Header) Set(key, value string) {
+	h[textproto.CanonicalMIMEHeaderKey(key)] = []string{value}
+}
+
+func (h Header) Add(key, value string) {
+	k := textproto.CanonicalMIMEHeaderKey(key)
+	h[k] = append(h[k], value)
+}
+
+func (h Header) Clone() Header {
+	out := make(Header, len(h))
+	for k, vs := range h {
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
+}
 
 // Response is the minimal WebSocket handshake response.
 type Response struct {

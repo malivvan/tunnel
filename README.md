@@ -8,14 +8,15 @@
 `github.com/malivvan/tunnel` implements minimal, self-contained, bidirectional
 multiplexed network tunnels over WebSocket connections whose client side mimics
 browser TLS fingerprints. Required WebSocket, TLS/uTLS, profile and crypto
-subsets are embedded under `internal/`, and compression is exclusively minlz.
+subsets are embedded under `internal/` (with the minlz block codec under
+`internal/compress`), and compression is exclusively minlz.
 
 Each tunnel is a single connection carrying:
 
 - a post-quantum hybrid handshake: **X25519 + ML-KEM-768**;
 - an authenticated encrypted transport using **XChaCha20-Poly1305**;
-- a stripped port of [`xtaci/smux`](https://github.com/xtaci/smux) speaking
-  **smux protocol v2** (flow-controlled streams);
+- a stripped, self-contained **version 2 stream multiplexer** with
+  flow-controlled streams (`SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames);
 - always-on heartbeats with a **10s minimum interval** to detect broken peers
   and remote closure promptly.
 
@@ -50,15 +51,15 @@ package runs directly over a tunnel.
 
 ## Features
 
-- **Self-contained implementation**: the required subsets of the former
-  `github.com/malivvan/client`, `github.com/malivvan/crypto`,
-  `github.com/malivvan/http` and `github.com/malivvan/tls` dependencies are
-  extracted into `internal/` packages and those external modules are not
-  required.
-- **Browser-mimicking WebSocket client** on desktop builds: the in-tree
-  `internal/profiles` and `internal/tls` packages provide uTLS ClientHello
-  fingerprints (Chrome, Firefox, Safari, iOS), and the upgrade request uses
-  the browser's WebSocket header order.
+- **Self-contained implementation**: the required WebSocket, TLS/uTLS,
+  browser-profile and crypto subsets are embedded under `internal/`; no
+  external third-party modules beyond the rpc integration are required.
+- **Browser-mimicking WebSocket client on every platform**: on native
+  platforms the in-tree `internal/profiles` and `internal/tls` packages provide
+  uTLS ClientHello fingerprints (Chrome, Firefox, Safari, iOS) and the upgrade
+  request uses the browser's WebSocket header order; on js/wasm the host
+  browser's native WebSocket supplies its genuine browser fingerprint and
+  handshake headers.
 - **WebSocket server without `net/http`**: `(*Server).ServeConn` upgrades raw
   connections with the in-tree `internal/websocket` implementation, on top of
   raw TCP or the in-tree TLS listener.
@@ -71,7 +72,7 @@ package runs directly over a tunnel.
   mixing.
 - **XChaCha20-Poly1305** per direction with monotonic message-sequence nonces
   and in-place decryption / reusable write buffers.
-- **Stripped smux v2 multiplexer**: `SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames,
+- **Stripped version 2 multiplexer**: `SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames,
   per-stream sliding-window flow control, session receive-buffer bound and
   half-close support. Traffic shaping, the slab allocator and protocol v1 are
   intentionally omitted.
@@ -207,7 +208,7 @@ defer tun.Close()
 
 Use `WithTLSConfig` to supply a custom root CA pool or client certificates.
 TLS types are exported by this package as `TLSConfig`, `TLSCertificate`,
-`NewTLSListener`, `LoadX509KeyPair` and `X509KeyPair`:
+`NewTLSListener`, `NewTLSServerConn`, `LoadX509KeyPair` and `X509KeyPair`:
 
 ```go
 roots := x509.NewCertPool()
@@ -507,12 +508,12 @@ srv := tunnel.NewServer(tunnel.WithTunnelHandler(func(tun *tunnel.Tunnel) {
 
 ```go
 // Dial / DialConn / NewClient / DialRPC options
-tunnel.WithConfig(cfg)              // smux/framing/heartbeat configuration
+tunnel.WithConfig(cfg)              // framing/multiplexer/heartbeat configuration
 tunnel.WithPSK(psk)                 // mix a pre-shared key into the handshake
 tunnel.WithProfile("chrome_150")    // chrome_150/chrome_133/firefox_147/safari_16_0/safari_ios_18_0
-tunnel.WithInsecureSkipVerify()     // skip TLS verification (desktop)
-tunnel.WithTLSConfig(tlsConfig)     // base TLS config (desktop)
-tunnel.WithHeader(key, value)       // extra WebSocket upgrade header (desktop, repeatable)
+tunnel.WithInsecureSkipVerify()     // skip TLS verification (browser-managed on js/wasm)
+tunnel.WithTLSConfig(tlsConfig)     // base TLS config (browser-managed on js/wasm)
+tunnel.WithHeader(key, value)       // extra WebSocket upgrade header (repeatable; browser-managed on js/wasm)
 tunnel.WithHandshakeTimeout(d)      // bound the post-WebSocket handshake
 
 // Server / NewServerConn / NewTunnel options
@@ -525,8 +526,9 @@ tunnel.WithTunnelHandler(func(*tunnel.Tunnel))
 
 ### js/wasm
 
-On `GOOS=js GOARCH=wasm` the browser owns the WebSocket transport and TLS
-fingerprint. The public client API is identical to desktop:
+On `GOOS=js GOARCH=wasm` the host browser owns the WebSocket transport and
+supplies its genuine browser TLS fingerprint and handshake headers. The public
+client API is identical to native platforms:
 
 ```go
 tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel")
@@ -538,8 +540,8 @@ stream, err := tun.Open()
 client, tun, err := tunnel.DialRPC(ctx, "wss://example.com/tunnel", nil)
 ```
 
-The hybrid handshake, XChaCha20-Poly1305 encryption and smux v2 multiplexing
-run unchanged in WebAssembly. `DialConn` and server methods exist with matching
+The hybrid handshake, XChaCha20-Poly1305 encryption and multiplexing run
+unchanged in WebAssembly. `DialConn` and server methods exist with matching
 signatures and return `ErrUnsupported` on js/wasm.
 
 ```sh
@@ -563,7 +565,7 @@ GOOS=js GOARCH=wasm go build ./...
    `1` minlz) followed by the payload. Compressible chunks are encoded with the
    extracted minlz block codec (`LevelFastest`) whenever that is smaller than
    the original bytes.
-6. The decrypted stream carries smux v2 frames (8-byte header:
+6. The decrypted stream carries version 2 multiplexer frames (8-byte header:
    `version|cmd|length(uint16 LE)|streamID(uint32 LE)`).
 
 Security notes: the tunnel encryption is independent of transport TLS and can
@@ -576,8 +578,8 @@ verifies WebSocket origins by default; use `WithOriginPatterns` or
 
 | API | Purpose |
 |-----|---------|
-| `Dial(ctx, url, opts...)` | Dial a WebSocket tunnel (browser fingerprint on desktop, browser WebSocket on js/wasm). |
-| `DialConn(ctx, rwc, url, opts...)` | WebSocket + tunnel handshake over an existing connection (desktop). |
+| `Dial(ctx, url, opts...)` | Dial a WebSocket tunnel (browser-mimicking on native platforms; native browser WebSocket on js/wasm). |
+| `DialConn(ctx, rwc, url, opts...)` | WebSocket + tunnel handshake over an existing connection (native platforms). |
 | `NewClient(rwc, opts...)` | Raw client tunnel over any `io.ReadWriteCloser` / `net.Conn`. |
 | `NewServerConn(rwc, opts...)` | Raw server tunnel over any `io.ReadWriteCloser` / `net.Conn`. |
 | `NewServer(opts...)` | Create a `net.Listener`-compatible tunnel server. |
@@ -604,16 +606,12 @@ race-enabled test suite with coverage, the js/wasm build and benchmarks. When
 those checks pass on `master`/`main` (or on manual dispatch), it automatically
 creates the next SemVer release, using the SemVer tag as the release name and
 a body containing the changelog since the previous tag plus the benchmark
-results. The workflow checks out `github.com/malivvan/binco` for the rpc
-module replacement; no other repository dependencies are needed.
+results.
 
 The only external module dependency is `github.com/malivvan/binco` for the
-rpc integration (local development uses a `replace` directive pointing at the
-sibling checkout; the CI workflow checks out `binco` into `deps/` and rewrites
-the replacement for the build).
+rpc integration.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The smux v2 multiplexer in `smux.go` is a
-stripped port of [`xtaci/smux`](https://github.com/xtaci/smux), Copyright (c)
-2016-2017 xtaci, licensed under the MIT License.
+MIT — see [LICENSE](LICENSE). Third-party notices for embedded codecs and
+protocol components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

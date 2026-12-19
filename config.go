@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Default configuration values. The multiplexer always speaks smux protocol
+// Default configuration values. The multiplexer always speaks protocol
 // version 2.
 const (
 	// MinKeepAliveInterval is the minimum heartbeat interval. Keep-alives
@@ -36,7 +36,7 @@ type Config struct {
 	// tunnel is closed.
 	KeepAliveTimeout time.Duration
 
-	// MaxFrameSize is the maximum payload size of a smux frame. It must be
+	// MaxFrameSize is the maximum payload size of a multiplexer frame. It must be
 	// positive and at most 65535.
 	MaxFrameSize int
 
@@ -44,7 +44,7 @@ type Config struct {
 	// tunnel.
 	MaxReceiveBuffer int
 
-	// MaxStreamBuffer is the per-stream receive window advertised in smux v2
+	// MaxStreamBuffer is the per-stream receive window advertised in version 2
 	// flow-control updates.
 	MaxStreamBuffer int
 
@@ -135,7 +135,11 @@ func (c *Config) validate() error {
 	if c.MaxMessageSize <= 0 {
 		return errors.New("tunnel: max message size must be positive")
 	}
-	if c.MaxMessageSize+aeadOverhead > maxRawPacketSize {
+	// Each encrypted message carries a one-byte payload flag and the AEAD tag
+	// in addition to the plaintext, so the wire size must account for both.
+	// Compare by subtraction to avoid integer overflow for absurdly large
+	// values.
+	if c.MaxMessageSize > maxRawPacketSize-1-aeadOverhead {
 		return errors.New("tunnel: max message size is too large")
 	}
 	if c.HandshakeTimeout <= 0 {

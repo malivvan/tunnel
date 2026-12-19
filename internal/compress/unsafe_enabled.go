@@ -16,7 +16,7 @@
 
 //go:build (amd64 || arm64 || ppc64le || riscv64) && !nounsafe && !purego && !appengine
 
-package minlz
+package compress
 
 import (
 	"math/bits"

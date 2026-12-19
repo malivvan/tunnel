@@ -165,7 +165,7 @@ func (s *Server) Addr() net.Addr {
 // connection. conn may be anything from an io.ReadWriteCloser to a net.Conn;
 // missing net.Conn methods (deadlines and addresses) are supplied dynamically
 // by NetConn. Unlike Dial, no WebSocket handshake is performed: the connection
-// carries the tunnel handshake and encrypted smux frames directly.
+// carries the tunnel handshake and encrypted multiplexer frames directly.
 func NewClient(conn io.ReadWriteCloser, opts ...DialOption) (*Tunnel, error) {
 	cfg := newDialConfig(opts)
 	mcfg, err := cfg.config.normalized()

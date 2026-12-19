@@ -29,6 +29,8 @@ func TestConfigValidateBranches(t *testing.T) {
 		{"message size zero", func(c *Config) { c.MaxMessageSize = 0 }, true},
 		{"message size negative", func(c *Config) { c.MaxMessageSize = -1 }, true},
 		{"message size too large", func(c *Config) { c.MaxMessageSize = maxRawPacketSize + 1 }, true},
+		{"message size boundary", func(c *Config) { c.MaxMessageSize = maxRawPacketSize - 1 - aeadOverhead }, false},
+		{"message size overflow", func(c *Config) { c.MaxMessageSize = math.MaxInt }, true},
 		{"handshake timeout zero", func(c *Config) { c.HandshakeTimeout = 0 }, true},
 		{"handshake timeout negative", func(c *Config) { c.HandshakeTimeout = -time.Second }, true},
 	}

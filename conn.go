@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/malivvan/tunnel/internal/minlz"
+	"github.com/malivvan/tunnel/internal/compress"
 	"github.com/malivvan/tunnel/internal/websocket"
 )
 
@@ -25,7 +25,11 @@ type wsPacketConn struct {
 }
 
 func newWSPacketConn(ws *websocket.Conn) *wsPacketConn {
-	ws.SetReadLimit(-1)
+	// Bound a single WebSocket message so a peer cannot force the transport to
+	// allocate unbounded memory. maxRawPacketSize is the protocol-wide cap also
+	// enforced by the raw framing transport; the largest legitimate ciphertext
+	// (MaxMessageSize plaintext + 1 payload-flag byte + tag) fits well within it.
+	ws.SetReadLimit(maxRawPacketSize)
 	return &wsPacketConn{ws: ws}
 }
 
@@ -185,14 +189,14 @@ const (
 func (c *secureConn) compress(p []byte) []byte {
 	dst := c.cbuf
 	if len(p) >= minlzThreshold {
-		need := minlz.MaxEncodedLen(len(p))
+		need := compress.MaxEncodedLen(len(p))
 		if need > 0 {
 			if cap(dst) < need+1 {
 				dst = make([]byte, need+1)
 			} else {
 				dst = dst[:need+1]
 			}
-			if enc := minlz.TryEncode(dst[1:], p, minlz.LevelFastest); enc != nil {
+			if enc := compress.TryEncode(dst[1:], p, compress.LevelFastest); enc != nil {
 				dst[0] = payloadMinLZ
 				n := 1 + len(enc)
 				if n > cap(dst) {
@@ -222,7 +226,7 @@ func (c *secureConn) decompress(p []byte) ([]byte, error) {
 	case payloadRaw:
 		return p[1:], nil
 	case payloadMinLZ:
-		out, err := minlz.Decode(c.nbuf[:0], p[1:])
+		out, err := compress.Decode(c.nbuf[:0], p[1:])
 		if err != nil {
 			return nil, fmt.Errorf("tunnel: minlz decode: %w", err)
 		}

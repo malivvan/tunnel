@@ -1,4 +1,4 @@
-package minlz
+package compress
 
 import (
 	"encoding/binary"

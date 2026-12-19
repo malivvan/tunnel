@@ -43,38 +43,37 @@ func WithPSK(psk []byte) DialOption {
 	}
 }
 
-// WithProfile selects the browser TLS fingerprint to mimic on desktop builds.
-// Supported names are "chrome_150" (default), "chrome_133", "firefox_147",
-// "safari_16_0" and "safari_ios_18_0". An empty name or an unknown name keeps
-// the default profile. On js/wasm the browser supplies its own fingerprint and
-// this option is ignored.
+// WithProfile selects the browser TLS fingerprint to mimic. Supported names
+// are "chrome_150" (default), "chrome_133", "firefox_147", "safari_16_0" and
+// "safari_ios_18_0". An empty name or an unknown name keeps the default
+// profile. On js/wasm the host browser's native WebSocket supplies its own
+// genuine browser fingerprint.
 func WithProfile(name string) DialOption {
 	return func(cfg *dialConfig) {
 		cfg.profile = name
 	}
 }
 
-// WithInsecureSkipVerify disables TLS certificate verification on desktop
-// builds. On js/wasm certificate handling is controlled by the browser and
-// this option is ignored.
+// WithInsecureSkipVerify disables TLS certificate verification. On js/wasm
+// certificate handling is controlled by the host browser.
 func WithInsecureSkipVerify() DialOption {
 	return func(cfg *dialConfig) {
 		cfg.insecureSkipVerify = true
 	}
 }
 
-// WithTLSConfig sets the base TLS configuration used for desktop wss
-// connections. The client hello fingerprint of the selected profile is
-// applied on top of it. On js/wasm this option is ignored.
+// WithTLSConfig sets the base TLS configuration used for wss connections. The
+// client hello fingerprint of the selected profile is applied on top of it. On
+// js/wasm TLS is controlled by the host browser.
 func WithTLSConfig(config *TLSConfig) DialOption {
 	return func(cfg *dialConfig) {
 		cfg.tlsConfig = config
 	}
 }
 
-// WithHeader adds an HTTP header to the WebSocket upgrade request on desktop
-// builds. It can be called multiple times for the same key. On js/wasm the
-// browser controls the handshake headers and this option is ignored.
+// WithHeader adds an HTTP header to the WebSocket upgrade request. It can be
+// called multiple times for the same key. On js/wasm the host browser controls
+// WebSocket handshake headers.
 func WithHeader(key, value string) DialOption {
 	return func(cfg *dialConfig) {
 		if cfg.headers == nil {

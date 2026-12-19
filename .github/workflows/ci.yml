@@ -27,20 +27,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Checkout binco
-        uses: actions/checkout@v4
-        with:
-          repository: malivvan/binco
-          path: deps/binco
-
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-
-      - name: Point binco replacement at sibling checkout
-        run: go mod edit -replace github.com/malivvan/binco=./deps/binco
 
       - name: Vet
         run: go vet ./...

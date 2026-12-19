@@ -228,7 +228,7 @@ func TestMuxSessionWhiteBoxBranches(t *testing.T) {
 	// OpenStream reports stream ID exhaustion.
 	client, server := newMuxPair(t, cfg)
 	client.nextID = math.MaxUint32
-	if _, err := client.OpenStream(); !errors.Is(err, errSmuxGoAway) {
+	if _, err := client.OpenStream(); !errors.Is(err, errMuxGoAway) {
 		t.Fatalf("OpenStream overflow = %v", err)
 	}
 	_ = server.Close()
@@ -274,7 +274,7 @@ func TestReadRecordTruncatedAndClosedBranches(t *testing.T) {
 	}
 	close(sess.done)
 	syn := make([]byte, headerSize)
-	syn[0] = smuxVersion
+	syn[0] = muxVersion
 	syn[1] = cmdSYN
 	go func() {
 		_, _ = b.Write(syn)

@@ -1,11 +1,8 @@
-//go:build !js
-
 package tunnel
 
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"net/textproto"
 	"net/url"
@@ -18,11 +15,13 @@ import (
 
 // Dial connects to a tunnel server at url (ws:// or wss://).
 //
-// On desktop builds the WebSocket handshake mimics the browser selected by
-// WithProfile: the TLS ClientHello uses the profile's uTLS fingerprint, and
-// the HTTP upgrade request uses the profile's browser header order. The context
-// bounds connection establishment and the hybrid handshake; it does not bound
-// the lifetime of the returned tunnel.
+// The WebSocket handshake mimics the browser selected by WithProfile: on
+// native platforms the TLS ClientHello uses the profile's uTLS fingerprint and
+// the HTTP upgrade request uses the profile's browser header order. On
+// js/wasm the host browser's native WebSocket performs the connection with its
+// genuine browser TLS fingerprint. The context bounds connection establishment
+// and the hybrid handshake; it does not bound the lifetime of the returned
+// tunnel.
 func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, error) {
 	cfg := newDialConfig(opts)
 	mcfg, err := cfg.config.normalized()
@@ -190,67 +189,6 @@ func wrapTLS(ctx context.Context, raw net.Conn, host string, cfg *dialConfig, pr
 		return nil, err
 	}
 	return uconn, nil
-}
-
-// DialConn performs the WebSocket handshake and tunnel handshake over an
-// already established connection. conn may be anything from an
-// io.ReadWriteCloser to a net.Conn; missing net.Conn methods are supplied
-// dynamically by NetConn. For wss/https URLs the provided connection is
-// wrapped with the profile's uTLS ClientHello before the WebSocket upgrade.
-func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts ...DialOption) (*Tunnel, error) {
-	if conn == nil {
-		return nil, errNilConn
-	}
-	cfg := newDialConfig(opts)
-	mcfg, err := cfg.config.normalized()
-	if err != nil {
-		return nil, err
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return nil, fmt.Errorf("tunnel: parse url: %w", err)
-	}
-	nc := NetConn(conn)
-	profile := resolveProfile(cfg.profile)
-	wsOpts := &websocket.DialOptions{
-		HTTPHeader:  buildHeaders(cfg, profile, u),
-		HeaderOrder: webSocketHeaderOrder(profile),
-		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			if u.Scheme == "wss" || u.Scheme == "https" {
-				return wrapTLS(ctx, nc, u.Hostname(), cfg, profile)
-			}
-			return nc, nil
-		},
-	}
-
-	hsCtx := ctx
-	var cancel context.CancelFunc
-	if mcfg.HandshakeTimeout > 0 {
-		hsCtx, cancel = context.WithTimeout(ctx, mcfg.HandshakeTimeout)
-	}
-	ws, _, err := websocket.Dial(hsCtx, rawURL, wsOpts)
-	if err != nil {
-		if cancel != nil {
-			cancel()
-		}
-		return nil, err
-	}
-	pc := newWSPacketConn(ws)
-
-	readKey, writeKey, err := clientHandshake(hsCtx, pc, cfg.psk)
-	if cancel != nil {
-		cancel()
-	}
-	if err != nil {
-		_ = ws.CloseNow()
-		return nil, err
-	}
-
-	remote := tunnelAddr{network: "tunnel", address: u.Host}
-	sc := newSecureConn(pc, readKey, writeKey, mcfg.MaxMessageSize,
-		nonNilAddr(nc.LocalAddr(), "local"), remote)
-	sess := newMuxSession(sc, mcfg, true)
-	return &Tunnel{sess: sess, conn: sc}, nil
 }
 
 var (

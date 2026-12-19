@@ -5,17 +5,16 @@
 //
 //   - a post-quantum hybrid handshake: X25519 combined with ML-KEM-768;
 //   - an encrypted transport using XChaCha20-Poly1305;
-//   - a stream multiplexer implementing the smux v2 wire protocol.
+//   - a stream multiplexer implementing the version 2 multiplexing wire protocol.
 //
 // The client side establishes the WebSocket with browser-mimicking TLS
 // fingerprints (uTLS ClientHello profiles and browser WebSocket header order).
 // The server side upgrades raw net.Conns with the in-tree WebSocket
 // implementation without importing net/http.
 //
-// The package is self-contained: the required subsets of the former
-// github.com/malivvan/client, crypto, http and tls dependencies live under
-// internal/, and tunnel payloads use an extracted subset of minio/minlz as the
-// exclusive compression format.
+// The package is self-contained: the required WebSocket, TLS/uTLS,
+// browser-profile and crypto subsets live under internal/, and tunnel payloads
+// use an extracted subset of minio/minlz as the exclusive compression format.
 //
 // # Arbitrary connections
 //
@@ -40,10 +39,11 @@
 //
 // # js/wasm
 //
-// On GOOS=js GOARCH=wasm the client API (Dial, *Tunnel, methods, options and
-// the binco rpc integration) is identical to the desktop API. The browser's
-// native WebSocket is used as the transport; the hybrid handshake, encryption
-// and smux multiplexing run unchanged inside WebAssembly. Server APIs are
-// present with the same signatures but return ErrUnsupported because a
-// browser cannot accept incoming connections.
+// On GOOS=js GOARCH=wasm the Dial API (*Tunnel, methods, options and the binco
+// rpc integration) is identical to native platforms. The host browser's native
+// WebSocket is used as the transport, supplying its genuine browser TLS
+// fingerprint and handshake headers; the hybrid handshake, encryption and
+// multiplexing run unchanged inside WebAssembly. DialConn and server APIs are
+// present with the same signatures but return ErrUnsupported because a browser
+// cannot adopt arbitrary connections or accept incoming ones.
 package tunnel
