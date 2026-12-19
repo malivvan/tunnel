@@ -1,7 +1,3 @@
-// Copyright 2023 The uTLS Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -12,7 +8,6 @@ import (
 
 // A UQUICConn represents a connection which uses a Quic implementation as the underlying
 // transport as described in RFC 9001.
-//
 // Methods of UQUICConn are not safe for concurrent use.
 type UQUICConn struct {
 	conn *UConn
@@ -22,7 +17,6 @@ type UQUICConn struct {
 
 // QUICClient returns a new TLS client side connection using QUICTransport as the
 // underlying transport. The config cannot be nil.
-//
 // The config's MinVersion must be at least TLS 1.3.
 func UQUICClient(config *QUICConfig, clientHelloID ClientHelloID) *UQUICConn {
 	return newUQUICConn(UClient(nil, config.TLSConfig, clientHelloID, false, false, false))
@@ -41,7 +35,6 @@ func newUQUICConn(uconn *UConn) *UQUICConn {
 
 // Start starts the client or server handshake protocol.
 // It may produce connection events, which may be read with NextEvent.
-//
 // Start must be called at most once.
 func (q *UQUICConn) Start(ctx context.Context) error {
 	if q.conn.quic.started {
@@ -157,7 +150,6 @@ func (q *UQUICConn) ConnectionState() ConnectionState {
 }
 
 // SetTransportParameters sets the transport parameters to send to the peer.
-//
 // Server connections may delay setting the transport parameters until after
 // receiving the client's transport parameters. See QUICTransportParametersRequired.
 func (q *UQUICConn) SetTransportParameters(params []byte) {

@@ -15,7 +15,7 @@ import (
 
 // Unstable API: This is a work in progress and may change in the future. Using
 // it in your application may cause your application to break when updating to
-// a new version of uTLS.
+// a new version of TLS.
 
 const (
 	OuterClientHello byte = 0x00
@@ -60,13 +60,10 @@ type GREASEEncryptedClientHelloExtension struct {
 type GREASEECHExtension = GREASEEncryptedClientHelloExtension // alias
 
 // init initializes the GREASEEncryptedClientHelloExtension with random values if they are not set.
-//
-// Based on cloudflare/go's echGenerateGreaseExt()
 func (g *GREASEEncryptedClientHelloExtension) init() error {
 	var initErr error
 	g.initOnce.Do(func() {
 		// Set the config_id field to a random byte.
-		//
 		// Note: must not reuse this extension unless for HRR. It is required
 		// to generate new random bytes for config_id for each new ClientHello,
 		// but reuse the same config_id for HRR.
@@ -160,7 +157,6 @@ func (g *GREASEEncryptedClientHelloExtension) randomizePayload(encodedHelloInner
 }
 
 // writeToUConn implements TLSExtension.
-//
 // For ECH extensions, writeToUConn simply points the ech field in UConn to the extension.
 func (g *GREASEEncryptedClientHelloExtension) writeToUConn(uconn *UConn) error {
 	uconn.ech = g
@@ -179,8 +175,8 @@ func (g *GREASEEncryptedClientHelloExtension) Read(b []byte) (int, error) {
 		return 0, io.ErrShortBuffer
 	}
 
-	b[0] = byte(utlsExtensionECH >> 8)
-	b[1] = byte(utlsExtensionECH & 0xFF)
+	b[0] = byte(tlsfpExtensionECH >> 8)
+	b[1] = byte(tlsfpExtensionECH & 0xFF)
 	b[2] = byte((g.Len() - 4) >> 8)
 	b[3] = byte((g.Len() - 4) & 0xFF)
 	b[4] = OuterClientHello
@@ -292,8 +288,7 @@ func (*UnimplementedECHExtension) mustEmbedUnimplementedECHExtension() {
 	panic("mustEmbedUnimplementedECHExtension() is not implemented")
 }
 
-// BoringGREASEECH returns a GREASE scheme BoringSSL uses by default.
-func BoringGREASEECH() *GREASEEncryptedClientHelloExtension {
+func GREASEECH() *GREASEEncryptedClientHelloExtension {
 	return &GREASEEncryptedClientHelloExtension{
 		CandidateCipherSuites: []HPKESymmetricCipherSuite{
 			{

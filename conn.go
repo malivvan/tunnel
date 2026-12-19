@@ -179,16 +179,16 @@ func (c *secureConn) Write(p []byte) (int, error) {
 }
 
 const (
-	payloadRaw   byte = 0
-	payloadMinLZ byte = 1
+	payloadRaw        byte = 0
+	payloadCompressed byte = 1
 
-	minlzThreshold = 64
+	compressThreshold = 64
 )
 
-// compress encodes p as [flag][payload], using minlz when it reduces the size.
+// compress encodes p as [flag][payload], using compress when it reduces the size.
 func (c *secureConn) compress(p []byte) []byte {
 	dst := c.cbuf
-	if len(p) >= minlzThreshold {
+	if len(p) >= compressThreshold {
 		need := compress.MaxEncodedLen(len(p))
 		if need > 0 {
 			if cap(dst) < need+1 {
@@ -197,10 +197,10 @@ func (c *secureConn) compress(p []byte) []byte {
 				dst = dst[:need+1]
 			}
 			if enc := compress.TryEncode(dst[1:], p, compress.LevelFastest); enc != nil {
-				dst[0] = payloadMinLZ
+				dst[0] = payloadCompressed
 				n := 1 + len(enc)
 				if n > cap(dst) {
-					panic("tunnel: minlz output overflow")
+					panic("tunnel: compress output overflow")
 				}
 				c.cbuf = dst[:n]
 				return c.cbuf
@@ -225,10 +225,10 @@ func (c *secureConn) decompress(p []byte) ([]byte, error) {
 	switch p[0] {
 	case payloadRaw:
 		return p[1:], nil
-	case payloadMinLZ:
+	case payloadCompressed:
 		out, err := compress.Decode(c.nbuf[:0], p[1:])
 		if err != nil {
-			return nil, fmt.Errorf("tunnel: minlz decode: %w", err)
+			return nil, fmt.Errorf("tunnel: compress decode: %w", err)
 		}
 		c.nbuf = out
 		return out, nil

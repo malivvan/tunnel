@@ -1,7 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -38,7 +34,7 @@ const (
 	VersionTLS13 = 0x0304
 
 	// Deprecated: SSLv3 is cryptographically broken, and is no longer
-	// supported by this package. See golang.org/issue/32716.
+	// supported by this package.
 	VersionSSL30 = 0x0300
 )
 
@@ -133,7 +129,7 @@ const (
 	ExtensionKeyShare                uint16 = 51
 	ExtensionQUICTransportParameters uint16 = 57
 	ExtensionNextProtoNeg            uint16 = 13172 // not IANA assigned
-	ExtensionALPSOld                 uint16 = 17513 // same name as google is using https://boringssl.googlesource.com/boringssl/+/HEAD/include/openssl/tls1.h#115
+	ExtensionALPSOld                 uint16 = 17513
 	ExtensionALPS                    uint16 = 17613
 	ExtensionECH                     uint16 = 65037
 	ExtensionRenegotiationInfo       uint16 = 65281
@@ -149,7 +145,6 @@ const (
 
 // CurveID is the type of a TLS identifier for a key exchange mechanism. See
 // https://www.iana.org/assignments/tls-parameters/tls-parameters.xml#tls-parameters-8.
-//
 // In TLS 1.2, this registry used to support only elliptic curves. In TLS 1.3,
 // it was extended to other groups and renamed NamedGroup. See RFC 8446, Section
 // 4.2.7. It was then also extended to other mechanisms, such as hybrid
@@ -267,13 +262,12 @@ type ConnectionState struct {
 	NegotiatedProtocol string
 
 	// NegotiatedProtocolIsMutual used to indicate a mutual NPN negotiation.
-	//
 	// Deprecated: this value is always true.
 	NegotiatedProtocolIsMutual bool
 
 	// PeerApplicationSettings is the Application-Layer Protocol Settings (ALPS)
 	// provided by peer.
-	PeerApplicationSettings []byte // [uTLS]
+	PeerApplicationSettings []byte
 
 	// ServerName is the value of the Server Name Indication extension sent by
 	// the client. It's available both on the server and on the client side.
@@ -282,22 +276,18 @@ type ConnectionState struct {
 	// PeerCertificates are the parsed certificates sent by the peer, in the
 	// order in which they were sent. The first element is the leaf certificate
 	// that the connection is verified against.
-	//
 	// On the client side, it can't be empty. On the server side, it can be
 	// empty if Config.ClientAuth is not RequireAnyClientCert or
 	// RequireAndVerifyClientCert.
-	//
 	// PeerCertificates and its contents should not be modified.
 	PeerCertificates []*x509.Certificate
 
 	// VerifiedChains is a list of one or more chains where the first element is
 	// PeerCertificates[0] and the last element is from Config.RootCAs (on the
 	// client side) or Config.ClientCAs (on the server side).
-	//
 	// On the client side, it's set if Config.InsecureSkipVerify is false. On
 	// the server side, it's set if Config.ClientAuth is VerifyClientCertIfGiven
 	// (and the peer provided a certificate) or RequireAndVerifyClientCert.
-	//
 	// VerifiedChains and its contents should not be modified.
 	VerifiedChains [][]*x509.Certificate
 
@@ -335,7 +325,6 @@ type ConnectionState struct {
 // the seed. If the connection was set to allow renegotiation via
 // Config.Renegotiation, or if the connections supports neither TLS 1.3 nor
 // Extended Master Secret, this function will return an error.
-//
 // Exporting key material without Extended Master Secret or TLS 1.3 was disabled
 // in Go 1.22 due to security issues (see the Security Considerations sections
 // of RFC 5705 and RFC 7627), but can be re-enabled with the GODEBUG setting
@@ -449,7 +438,6 @@ type ClientHelloInfo struct {
 	// SupportedCurves lists the key exchange mechanisms supported by the
 	// client. It was renamed to "supported groups" in TLS 1.3, see RFC 8446,
 	// Section 4.2.7 and [CurveID].
-	//
 	// SupportedCurves may be nil in TLS 1.2 and lower if the Supported Elliptic
 	// Curves Extension is not being used (see RFC 4492, Section 5.1.1).
 	SupportedCurves []CurveID
@@ -467,7 +455,6 @@ type ClientHelloInfo struct {
 	// SupportedProtos lists the application protocols supported by the client.
 	// SupportedProtos is set only if the Application-Layer Protocol
 	// Negotiation Extension is being used (see RFC 7301, Section 3.1).
-	//
 	// Servers can select a protocol by setting Config.NextProtos in a
 	// GetConfigForClient return value.
 	SupportedProtos []string
@@ -536,13 +523,11 @@ func (c *CertificateRequestInfo) Context() context.Context {
 // the state machine and has been the source of numerous, subtle security
 // issues. Initiating a renegotiation is not supported, but support for
 // accepting renegotiation requests may be enabled.
-//
 // Even when enabled, the server may not change its identity between handshakes
 // (i.e. the leaf certificate must be the same). Additionally, concurrent
 // handshake and application data flow is not permitted so renegotiation can
 // only be used with protocols that synchronise with the renegotiation, such as
 // HTTPS.
-//
 // Renegotiation is not defined in TLS 1.3.
 type RenegotiationSupport int
 
@@ -577,11 +562,9 @@ type Config struct {
 	// Certificates contains one or more certificate chains to present to the
 	// other side of the connection. The first certificate compatible with the
 	// peer's requirements is selected automatically.
-	//
 	// Server configurations must set one of Certificates, GetCertificate or
 	// GetConfigForClient. Clients doing client-authentication may set either
 	// Certificates or GetClientCertificate.
-	//
 	// Note: if there are multiple Certificates, and they don't have the
 	// optional field Leaf set, certificate selection will incur a significant
 	// per-handshake performance cost.
@@ -590,7 +573,6 @@ type Config struct {
 	// NameToCertificate maps from a certificate name to an element of
 	// Certificates. Note that a certificate name can be of the form
 	// '*.example.com' and so doesn't have to be a domain name as such.
-	//
 	// Deprecated: NameToCertificate only allows associating a single
 	// certificate with a given name. Leave this field nil to let the library
 	// select the first compatible chain from Certificates.
@@ -599,28 +581,23 @@ type Config struct {
 	// GetCertificate returns a Certificate based on the given
 	// ClientHelloInfo. It will only be called if the client supplies SNI
 	// information or if Certificates is empty.
-	//
 	// If GetCertificate is nil or returns nil, then the certificate is
 	// retrieved from NameToCertificate. If NameToCertificate is nil, the
 	// best element of Certificates will be used.
-	//
 	// Once a Certificate is returned it should not be modified.
 	GetCertificate func(*ClientHelloInfo) (*Certificate, error)
 
 	// GetClientCertificate, if not nil, is called when a server requests a
 	// certificate from a client. If set, the contents of Certificates will
 	// be ignored.
-	//
 	// If GetClientCertificate returns an error, the handshake will be
 	// aborted and that error will be returned. Otherwise
 	// GetClientCertificate must return a non-nil Certificate. If
 	// Certificate.Certificate is empty then no certificate will be sent to
 	// the server. If this is unacceptable to the server then it may abort
 	// the handshake.
-	//
 	// GetClientCertificate may be called multiple times for the same
 	// connection if renegotiation occurs or if TLS 1.3 is in use.
-	//
 	// Once a Certificate is returned it should not be modified.
 	GetClientCertificate func(*CertificateRequestInfo) (*Certificate, error)
 
@@ -629,10 +606,8 @@ type Config struct {
 	// change the Config that will be used to handle this connection. If
 	// the returned Config is nil, the original Config will be used. The
 	// Config returned by this callback may not be subsequently modified.
-	//
 	// If GetConfigForClient is nil, the Config passed to Server() will be
 	// used for all connections.
-	//
 	// If SessionTicketKey was explicitly set on the returned Config, or if
 	// SetSessionTicketKeys was called on the returned Config, those keys will
 	// be used. Otherwise, the original Config keys will be used (and possibly
@@ -644,7 +619,6 @@ type Config struct {
 	// receives the raw ASN.1 certificates provided by the peer and also
 	// any verified chains that normal processing found. If it returns a
 	// non-nil error, the handshake is aborted and that error results.
-	//
 	// If normal verification fails then the handshake will abort before
 	// considering this callback. If normal verification is disabled (on the
 	// client when InsecureSkipVerify is set, or on a server when ClientAuth is
@@ -653,10 +627,8 @@ type Config struct {
 	// ClientAuth is NoClientCert, this callback is not called on the server.
 	// rawCerts may be empty on the server if ClientAuth is RequestClientCert or
 	// VerifyClientCertIfGiven.
-	//
 	// This callback is not invoked on resumed connections, as certificates are
 	// not re-verified on resumption.
-	//
 	// verifiedChains and its contents should not be modified.
 	VerifyPeerCertificate func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error
 
@@ -664,7 +636,6 @@ type Config struct {
 	// verification and after VerifyPeerCertificate by either a TLS client
 	// or server. If it returns a non-nil error, the handshake is aborted
 	// and that error results.
-	//
 	// If normal verification fails then the handshake will abort before
 	// considering this callback. This callback will run for all connections,
 	// including resumptions, regardless of InsecureSkipVerify or ClientAuth
@@ -686,7 +657,7 @@ type Config struct {
 
 	// ApplicationSettings is a set of application settings (ALPS) to use
 	// with each application protocol (ALPN).
-	ApplicationSettings map[string][]byte // [uTLS]
+	ApplicationSettings map[string][]byte
 
 	// ServerName is used to verify the hostname on the returned
 	// certificates unless InsecureSkipVerify is given. It is also included
@@ -714,42 +685,36 @@ type Config struct {
 	// InsecureSkipTimeVerify controls whether a client verifies the server's
 	// certificate chain against time. If InsecureSkipTimeVerify is true,
 	// internal/tls accepts the certificate even when it is expired.
-	//
 	// This field is ignored when InsecureSkipVerify is true.
-	InsecureSkipTimeVerify bool // [uTLS]
+	InsecureSkipTimeVerify bool
 
-	// OmitEmptyPsk determines whether utls will automatically conceal
+	// OmitEmptyPsk determines whether the client will automatically conceal
 	// the psk extension when it is empty. When the psk extension is empty, the
-	// browser omits it from the client hello. Utls can mimic this behavior,
+	// browser omits it from the client hello. This implementation can mimic this behavior,
 	// but it deviates from the provided client hello specification, rendering
 	// it unsuitable as the default behavior. Users have the option to enable
 	// this behavior at their own discretion.
-	OmitEmptyPsk bool // [uTLS]
+	OmitEmptyPsk bool
 
 	// InsecureServerNameToVerify is used to verify the hostname on the returned
 	// certificates. It is intended to use with spoofed ServerName.
 	// If InsecureServerNameToVerify is "*", internal/tls will do normal
 	// certificate validation but ignore certifacate's DNSName.
-	//
 	// This field is ignored when InsecureSkipVerify is true.
-	InsecureServerNameToVerify string // [uTLS]
+	InsecureServerNameToVerify string
 
 	// PreferSkipResumptionOnNilExtension controls the behavior when session resumption is enabled but the corresponding session extensions are nil.
-	//
 	// To successfully use session resumption, ensure that the following requirements are met:
 	//  - SessionTicketsDisabled is set to false
 	//  - ClientSessionCache is non-nil
 	//  - For TLS 1.2, SessionTicketExtension is non-nil
 	//  - For TLS 1.3, PreSharedKeyExtension is non-nil
-	//
 	// There may be cases where users enable session resumption (SessionTicketsDisabled: false && ClientSessionCache: non-nil), but they do not provide SessionTicketExtension or PreSharedKeyExtension in the ClientHelloSpec. This could be intentional or accidental.
-	//
-	// By default, utls throws an exception in such scenarios. Set this to true to skip the resumption and suppress the exception.
-	PreferSkipResumptionOnNilExtension bool // [uTLS]
+	// By default, the client throws an exception in such scenarios. Set this to true to skip the resumption and suppress the exception.
+	PreferSkipResumptionOnNilExtension bool
 
 	// CipherSuites is a list of enabled TLS 1.0–1.2 cipher suites. The order of
 	// the list is ignored. Note that TLS 1.3 ciphersuites are not configurable.
-	//
 	// If CipherSuites is nil, a safe default list is used. The default cipher
 	// suites might change over time. In Go 1.22 RSA key exchange based cipher
 	// suites were removed from the default list, but can be re-added with the
@@ -759,12 +724,10 @@ type Config struct {
 	CipherSuites []uint16
 
 	// PreferServerCipherSuites is a legacy field and has no effect.
-	//
 	// It used to control whether the server would follow the client's or the
 	// server's preference. Servers now select the best mutually supported
 	// cipher suite based on logic that takes into account inferred client
 	// hardware, server hardware, and security.
-	//
 	// Deprecated: PreferServerCipherSuites is ignored.
 	PreferServerCipherSuites bool
 
@@ -776,7 +739,6 @@ type Config struct {
 	// SessionTicketKey is used by TLS servers to provide session resumption.
 	// See RFC 5077 and the PSK mode of RFC 8446. If zero, it will be filled
 	// with random data before the first server handshake.
-	//
 	// Deprecated: if this field is left at zero, session ticket keys will be
 	// automatically rotated every day and dropped after seven days. For
 	// customizing the rotation schedule or synchronizing servers that are
@@ -789,26 +751,21 @@ type Config struct {
 
 	// UnwrapSession is called on the server to turn a ticket/identity
 	// previously produced by [WrapSession] into a usable session.
-	//
 	// UnwrapSession will usually either decrypt a session state in the ticket
 	// (for example with [Config.EncryptTicket]), or use the ticket as a handle
 	// to recover a previously stored state. It must use [ParseSessionState] to
 	// deserialize the session state.
-	//
 	// If UnwrapSession returns an error, the connection is terminated. If it
 	// returns (nil, nil), the session is ignored. internal/tls may still choose
 	// not to resume the returned session.
 	UnwrapSession func(identity []byte, cs ConnectionState) (*SessionState, error)
 
 	// WrapSession is called on the server to produce a session ticket/identity.
-	//
 	// WrapSession must serialize the session state with [SessionState.Bytes].
 	// It may then encrypt the serialized state (for example with
 	// [Config.DecryptTicket]) and use it as the ticket, or store the state and
 	// return a handle for it.
-	//
 	// If WrapSession returns an error, the connection is terminated.
-	//
 	// Warning: the return value will be exposed on the wire and to clients in
 	// plaintext. The application is in charge of encrypting and authenticating
 	// it (and rotating keys) or returning high-entropy identifiers. Failing to
@@ -817,16 +774,13 @@ type Config struct {
 	WrapSession func(ConnectionState, *SessionState) ([]byte, error)
 
 	// MinVersion contains the minimum TLS version that is acceptable.
-	//
 	// By default, TLS 1.2 is currently used as the minimum. TLS 1.0 is the
 	// minimum supported by this package.
-	//
 	// The server-side default can be reverted to TLS 1.0 by including the value
 	// "tls10server=1" in the GODEBUG environment variable.
 	MinVersion uint16
 
 	// MaxVersion contains the maximum TLS version that is acceptable.
-	//
 	// By default, the maximum version supported by this package is used,
 	// which is currently TLS 1.3.
 	MaxVersion uint16
@@ -836,7 +790,6 @@ type Config struct {
 	// The order of the list is ignored, and key exchange mechanisms are chosen
 	// from this list using an internal preference order. If empty, the default
 	// will be used.
-	//
 	// From Go 1.24, the default includes the [X25519MLKEM768] hybrid
 	// post-quantum key exchange. To disable it, set CurvePreferences explicitly
 	// or use the GODEBUG=tlsmlkem=0 environment variable.
@@ -845,7 +798,7 @@ type Config struct {
 	// PQSignatureSchemesEnabled controls whether additional post-quantum
 	// signature schemes are supported for peer certificates. For available
 	// signature schemes, see tls_cf.go.
-	PQSignatureSchemesEnabled bool // [UTLS] ported from cloudflare/go
+	PQSignatureSchemesEnabled bool
 
 	// DynamicRecordSizingDisabled disables adaptive sizing of TLS records.
 	// When true, the largest possible TLS record size is always used. When
@@ -860,7 +813,6 @@ type Config struct {
 	// KeyLogWriter optionally specifies a destination for TLS master secrets
 	// in NSS key log format that can be used to allow external programs
 	// such as Wireshark to decrypt TLS connections.
-	// See https://developer.mozilla.org/en-US/docs/Mozilla/Projects/NSS/Key_Log_Format.
 	// Use of KeyLogWriter compromises security and should only be
 	// used for debugging.
 	KeyLogWriter io.Writer
@@ -868,21 +820,16 @@ type Config struct {
 	// EncryptedClientHelloConfigList is a serialized ECHConfigList. If
 	// provided, clients will attempt to connect to servers using Encrypted
 	// Client Hello (ECH) using one of the provided ECHConfigs.
-	//
 	// Servers do not use this field. In order to configure ECH for servers, see
 	// the EncryptedClientHelloKeys field.
-	//
 	// If the list contains no valid ECH configs, the handshake will fail
 	// and return an error.
-	//
 	// If EncryptedClientHelloConfigList is set, MinVersion, if set, must
 	// be VersionTLS13.
-	//
 	// When EncryptedClientHelloConfigList is set, the handshake will only
 	// succeed if ECH is successfully negotiated. If the server rejects ECH,
 	// an ECHRejectionError error will be returned, which may contain a new
 	// ECHConfigList that the server suggests using.
-	//
 	// How this field is parsed may change in future Go versions, if the
 	// encoding described in the final Encrypted Client Hello RFC changes.
 	EncryptedClientHelloConfigList []byte
@@ -891,13 +838,10 @@ type Config struct {
 	// rejected by the remote server, in order to verify the ECH provider
 	// certificate in the outer ClientHello. If it returns a non-nil error, the
 	// handshake is aborted and that error results.
-	//
 	// On the server side this field is not used.
-	//
 	// Unlike VerifyPeerCertificate and VerifyConnection, normal certificate
 	// verification will not be performed before calling
 	// EncryptedClientHelloRejectionVerify.
-	//
 	// If EncryptedClientHelloRejectionVerify is nil and ECH is rejected, the
 	// roots in RootCAs will be used to verify the ECH providers public
 	// certificate. VerifyPeerCertificate and VerifyConnection are not called
@@ -906,14 +850,11 @@ type Config struct {
 
 	// EncryptedClientHelloKeys are the ECH keys to use when a client
 	// attempts ECH.
-	//
 	// If EncryptedClientHelloKeys is set, MinVersion, if set, must be
 	// VersionTLS13.
-	//
 	// If a client attempts ECH, but it is rejected by the server, the server
 	// will send a list of configs to retry based on the set of
 	// EncryptedClientHelloKeys which have the SendAsRetry field set.
-	//
 	// On the client side, this field is ignored. In order to configure ECH for
 	// clients, see the EncryptedClientHelloConfigList field.
 	EncryptedClientHelloKeys []EncryptedClientHelloKey
@@ -1024,7 +965,7 @@ func (c *Config) Clone() *Config {
 		MinVersion:                          c.MinVersion,
 		MaxVersion:                          c.MaxVersion,
 		CurvePreferences:                    c.CurvePreferences,
-		PQSignatureSchemesEnabled:           c.PQSignatureSchemesEnabled, // [UTLS]
+		PQSignatureSchemesEnabled:           c.PQSignatureSchemesEnabled,
 		DynamicRecordSizingDisabled:         c.DynamicRecordSizingDisabled,
 		Renegotiation:                       c.Renegotiation,
 		KeyLogWriter:                        c.KeyLogWriter,
@@ -1034,7 +975,7 @@ func (c *Config) Clone() *Config {
 		sessionTicketKeys:                   c.sessionTicketKeys,
 		autoSessionTicketKeys:               c.autoSessionTicketKeys,
 
-		PreferSkipResumptionOnNilExtension: c.PreferSkipResumptionOnNilExtension, // [UTLS]
+		PreferSkipResumptionOnNilExtension: c.PreferSkipResumptionOnNilExtension,
 	}
 }
 
@@ -1137,14 +1078,11 @@ func (c *Config) ticketKeys(configForClient *Config) []ticketKey {
 }
 
 // SetSessionTicketKeys updates the session ticket keys for a server.
-//
 // The first key will be used when creating new tickets, while all keys can be
 // used for decrypting tickets. It is safe to call this function while the
 // server is running in order to rotate the session ticket keys. The function
 // will panic if keys is empty.
-//
 // Calling this function will turn off automatic session ticket key rotation.
-//
 // If multiple servers are terminating connections for the same host they should
 // all have the same session ticket keys. If the session ticket keys leaks,
 // previously recorded and future TLS connections using those keys might be
@@ -1182,21 +1120,17 @@ func (c *Config) time() time.Time {
 
 func (c *Config) cipherSuites() []uint16 {
 	if c.CipherSuites == nil {
-		// [uTLS] SECTION BEGIN
 		// if fips140tls.Required() {
 		// 	return defaultCipherSuitesFIPS
 		// }
-		// [uTLS] SECTION END
 		return defaultCipherSuites()
 	}
-	// [uTLS] SECTION BEGIN
 	// if fips140tls.Required() {
 	// 	cipherSuites := slices.Clone(c.CipherSuites)
 	// 	return slices.DeleteFunc(cipherSuites, func(id uint16) bool {
 	// 		return !slices.Contains(defaultCipherSuitesFIPS, id)
 	// 	})
 	// }
-	// [uTLS] SECTION END
 	return c.CipherSuites
 }
 
@@ -1212,18 +1146,16 @@ var supportedVersions = []uint16{
 const roleClient = true
 const roleServer = false
 
-// var tls10server = godebug.New("tls10server") // [UTLS] unsupported
+// var tls10server = godebug.New("tls10server") //  unsupported
 
 func (c *Config) supportedVersions(isClient bool) []uint16 {
 	versions := make([]uint16, 0, len(supportedVersions))
 	for _, v := range supportedVersions {
-		// [uTLS] SECTION BEGIN
 		// if fips140tls.Required() && !slices.Contains(defaultSupportedVersionsFIPS, v) {
 		// 	continue
 		// }
-		// [uTLS] SECTION END
 		if (c == nil || c.MinVersion == 0) && v < VersionTLS12 {
-			// [uTLS SECTION BEGIN]
+
 			// Disable unsupported godebug package
 			// if isClient || tls10server.Value() != "1" {
 			// 	continue
@@ -1231,7 +1163,7 @@ func (c *Config) supportedVersions(isClient bool) []uint16 {
 			if isClient {
 				continue
 			}
-			// [uTLS SECTION END]
+
 		}
 		if isClient && c.EncryptedClientHelloConfigList != nil && v < VersionTLS13 {
 			continue
@@ -1271,13 +1203,11 @@ func supportedVersionsFromMax(maxVersion uint16) []uint16 {
 
 func (c *Config) curvePreferences(version uint16) []CurveID {
 	var curvePreferences []CurveID
-	// [uTLS] SECTION BEGIN
 	// if fips140tls.Required() {
 	// 	curvePreferences = slices.Clone(defaultCurvePreferencesFIPS)
 	// } else {
 	curvePreferences = defaultCurvePreferences()
 	// }
-	// [uTLS] SECTION END
 	if c != nil && len(c.CurvePreferences) != 0 {
 		curvePreferences = slices.DeleteFunc(curvePreferences, func(x CurveID) bool {
 			return !slices.Contains(c.CurvePreferences, x)
@@ -1312,13 +1242,8 @@ func (c *Config) mutualVersion(isClient bool, peerVersions []uint16) (uint16, bo
 	return 0, false
 }
 
-// errNoCertificates should be an internal detail,
-// but widely used packages access it using linkname.
-// Notable members of the hall of shame include:
-//   - github.com/xtls/xray-core
-//
-// Do not remove or change the type signature.
-// See go.dev/issue/67401.
+// errNoCertificates is an internal detail accessed by other packages using
+// linkname. Do not remove or change the type signature.
 //
 //go:linkname errNoCertificates
 var errNoCertificates = errors.New("tls: no certificates configured")
@@ -1371,12 +1296,10 @@ func (c *Config) getCertificate(clientHello *ClientHelloInfo) (*Certificate, err
 // SupportsCertificate returns nil if the provided certificate is supported by
 // the client that sent the ClientHello. Otherwise, it returns an error
 // describing the reason for the incompatibility.
-//
 // If this [ClientHelloInfo] was passed to a GetConfigForClient or GetCertificate
 // callback, this method will take into account the associated [Config]. Note that
 // if GetConfigForClient returns a different [Config], the change can't be
 // accounted for by this method.
-//
 // This function will call x509.ParseCertificate unless c.Leaf is set, which can
 // incur a significant performance cost.
 func (chi *ClientHelloInfo) SupportsCertificate(c *Certificate) error {
@@ -1564,7 +1487,6 @@ func (cri *CertificateRequestInfo) SupportsCertificate(c *Certificate) error {
 // BuildNameToCertificate parses c.Certificates and builds c.NameToCertificate
 // from the CommonName and SubjectAlternateName fields of each of the leaf
 // certificates.
-//
 // Deprecated: NameToCertificate only allows associating a single certificate
 // with a given name. Leave that field nil to let the library select the first
 // compatible chain from Certificates.
@@ -1774,12 +1696,10 @@ func unexpectedMessageError(wanted, got any) error {
 
 // supportedSignatureAlgorithms returns the supported signature algorithms.
 func supportedSignatureAlgorithms() []SignatureScheme {
-	// [uTLS] SECTION BEGIN
 	// if !fips140tls.Required() {
 	return defaultSupportedSignatureAlgorithms
 	// }
 	// return defaultSupportedSignatureAlgorithmsFIPS
-	// [uTLS] SECTION END
 }
 
 func isSupportedSignatureAlgorithm(sigAlg SignatureScheme, supportedSignatureAlgorithms []SignatureScheme) bool {
@@ -1808,7 +1728,6 @@ func (e *CertificateVerificationError) Unwrap() error {
 
 // fipsAllowedChains returns chains that are allowed to be used in a TLS connection
 // based on the current fips140tls enforcement setting.
-//
 // If fips140tls is not required, the chains are returned as-is with no processing.
 // Otherwise, the returned chains are filtered to only those allowed by FIPS 140-3.
 // If this results in no chains it returns an error.

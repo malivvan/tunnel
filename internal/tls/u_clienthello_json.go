@@ -99,7 +99,7 @@ func (e *TLSExtensionsJSONUnmarshaler) UnmarshalJSON(jsonStr []byte) error {
 	var exts []TLSExtensionJSON = make([]TLSExtensionJSON, 0, len(accepters))
 	for _, accepter := range accepters {
 		if accepter.extNameOnly.Name == "GREASE" {
-			exts = append(exts, &UtlsGREASEExtension{})
+			exts = append(exts, &TLSGREASEExtension{})
 			continue
 		}
 
@@ -121,7 +121,7 @@ func (e *TLSExtensionsJSONUnmarshaler) UnmarshalJSON(jsonStr []byte) error {
 			case ExtensionPreSharedKey:
 				// PSK extension, need to see if we do real or fake PSK
 				if e.UseRealPSK {
-					ext = &UtlsPreSharedKeyExtension{}
+					ext = &TLSPreSharedKeyExtension{}
 				} else {
 					ext = &FakePreSharedKeyExtension{}
 				}

@@ -1,7 +1,3 @@
-// Copyright 2017 Google Inc. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -25,14 +21,13 @@ import (
 
 var ErrUnknownClientHelloID = errors.New("tls: unknown ClientHelloID")
 
-// UTLSIdToSpec converts a ClientHelloID to a corresponding ClientHelloSpec.
-//
-// Exported internal function utlsIdToSpec per request.
-func UTLSIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
-	return utlsIdToSpec(id)
+// TLSIdToSpec converts a ClientHelloID to a corresponding ClientHelloSpec.
+// Exported internal function tlsfpIdToSpec.
+func TLSIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
+	return tlsfpIdToSpec(id)
 }
 
-func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
+func tlsfpIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 	switch id.Str() {
 	case HelloChrome_58.Str(), HelloChrome_62.Str():
 		return ClientHelloSpec{
@@ -56,7 +51,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 			},
 			CompressionMethods: []byte{CompressionNone},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
@@ -79,8 +74,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&SupportedPointsExtension{SupportedPoints: []byte{PointFormatUncompressed}},
 				&SupportedCurvesExtension{[]CurveID{CurveID(GREASE_PLACEHOLDER),
 					X25519, CurveP256, CurveP384}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 			GetSessionID: sha256.Sum256,
 		}, nil
@@ -111,7 +106,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
@@ -151,8 +146,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					CurveP256,
 					CurveP384,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_72.Str():
@@ -180,7 +175,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -222,8 +217,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_83.Str():
@@ -250,7 +245,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -291,8 +286,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_87.Str():
@@ -319,7 +314,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -360,8 +355,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_96.Str():
@@ -388,7 +383,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -430,8 +425,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS10,
 				}},
 				&ALPNExtension{AlpnProtocols: []string{"h2"}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_100.Str():
@@ -458,7 +453,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -500,8 +495,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_103.Str(), HelloChrome_104.Str(), HelloChrome_105.Str(), HelloChrome_106.Str(), HelloChrome_107.Str(), HelloChrome_108.Str(), HelloChrome_109.Str():
@@ -528,7 +523,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -570,8 +565,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_110.Str():
@@ -598,7 +593,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&ExtendedMasterSecretExtension{},
 				&SCTExtension{},
 				&KeyShareExtension{[]KeyShare{
@@ -640,8 +635,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					CurveP256,
 					CurveP384,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_111.Str():
@@ -668,7 +663,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SupportedPointsExtension{SupportedPoints: []byte{
 					PointFormatUncompressed,
 				}},
@@ -710,8 +705,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					PSSWithSHA512,
 					PKCS1WithSHA512,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloChrome_112.Str():
@@ -738,7 +733,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&PSKKeyExchangeModesExtension{[]uint8{
 					PskModeDHE,
 				}},
@@ -780,8 +775,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					PSSWithSHA512,
 					PKCS1WithSHA512,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	// Chrome ECH
@@ -809,7 +804,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: ShuffleChromeTLSExtensions([]TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -851,8 +846,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				BoringGREASEECH(),
-				&UtlsGREASEExtension{},
+				GREASEECH(),
+				&TLSGREASEExtension{},
 			}),
 		}, nil
 	// Chrome w/ Post-Quantum Key Agreement and ECH
@@ -880,7 +875,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: ShuffleChromeTLSExtensions([]TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -924,8 +919,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				BoringGREASEECH(),
-				&UtlsGREASEExtension{},
+				GREASEECH(),
+				&TLSGREASEExtension{},
 			}),
 		}, nil
 	case HelloChrome_131.Str():
@@ -952,7 +947,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: ShuffleChromeTLSExtensions([]TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -994,8 +989,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS12,
 				}},
 				&ApplicationSettingsExtension{SupportedProtocols: []string{"h2"}},
-				BoringGREASEECH(),
-				&UtlsGREASEExtension{},
+				GREASEECH(),
+				&TLSGREASEExtension{},
 			}),
 		}, nil
 	case HelloChrome_133.Str():
@@ -1022,7 +1017,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: ShuffleChromeTLSExtensions([]TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -1064,8 +1059,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS12,
 				}},
 				&ApplicationSettingsExtensionNew{SupportedProtocols: []string{"h2"}},
-				BoringGREASEECH(),
-				&UtlsGREASEExtension{},
+				GREASEECH(),
+				&TLSGREASEExtension{},
 			}),
 		}, nil
 	case HelloFirefox_55.Str(), HelloFirefox_56.Str():
@@ -1112,7 +1107,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					ECDSAWithSHA1,
 					PKCS1WithSHA1},
 				},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 			GetSessionID: nil,
 		}, nil
@@ -1185,7 +1180,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				}},
 				&PSKKeyExchangeModesExtension{[]uint8{pskModeDHE}},
 				&FakeRecordSizeLimitExtension{0x4001},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			}}, nil
 	case HelloFirefox_102.Str(), HelloFirefox_104.Str(), HelloFirefox_105.Str():
 		return ClientHelloSpec{
@@ -1260,7 +1255,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				}},
 				&PSKKeyExchangeModesExtension{[]uint8{pskModeDHE}},
 				&FakeRecordSizeLimitExtension{0x4001},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			}}, nil
 	case HelloFirefox_106.Str(), HelloFirefox_108.Str():
 		return ClientHelloSpec{
@@ -1335,7 +1330,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				}},
 				&PSKKeyExchangeModesExtension{[]uint8{pskModeDHE}},
 				&FakeRecordSizeLimitExtension{0x4001},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			}}, nil
 	case HelloFirefox_110.Str():
 		return ClientHelloSpec{
@@ -1408,7 +1403,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					PKCS1WithSHA1,
 				}},
 				&FakeRecordSizeLimitExtension{0x4001},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			}}, nil
 	case HelloOpera_89.Str(), HelloOpera_90.Str(), HelloOpera_91.Str():
 		return ClientHelloSpec{
@@ -1434,10 +1429,10 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
-				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient}, // ExtensionRenegotiationInfo (boringssl) (65281)
+				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
 				&SupportedCurvesExtension{[]CurveID{
 					CurveID(GREASE_PLACEHOLDER),
 					X25519,
@@ -1476,8 +1471,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			}}, nil
 	case HelloChrome_102.Str():
 		return ClientHelloSpec{
@@ -1503,7 +1498,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -1545,8 +1540,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 
@@ -1630,7 +1625,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					PskModeDHE,
 				}},
 				&FakeRecordSizeLimitExtension{Limit: 0x4001},             //record_size_limit
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle}, //padding
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle}, //padding
 			}}, nil
 	case HelloFirefox_120.Str():
 		return ClientHelloSpec{
@@ -1942,7 +1937,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					CurveP384,
 					CurveP521,
 				}},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloIOS_14.Str():
@@ -1982,7 +1977,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -2026,8 +2021,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloAndroid_11_OkHttp.Str():
@@ -2105,7 +2100,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -2149,8 +2144,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloSafari_15_6_1.Str(), HelloSafari_16_0.Str():
@@ -2182,7 +2177,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -2226,8 +2221,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					VersionTLS11,
 					VersionTLS10,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
 			},
 		}, nil
 	case HelloEdge_85.Str():
@@ -2254,7 +2249,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x0, // no compression
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{
@@ -2321,9 +2316,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 						VersionTLS10,
 					},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{
-					GetPaddingLen: BoringPaddingStyle,
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{
+					GetPaddingLen: DefaultPaddingStyle,
 				},
 			},
 		}, nil
@@ -2353,7 +2348,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x0, // no compression
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{
@@ -2421,9 +2416,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{
-					GetPaddingLen: BoringPaddingStyle,
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{
+					GetPaddingLen: DefaultPaddingStyle,
 				},
 			},
 		}, nil
@@ -2458,7 +2453,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x0, // no compression
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{
@@ -2528,9 +2523,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 						VersionTLS10,
 					},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{
-					GetPaddingLen: BoringPaddingStyle,
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{
+					GetPaddingLen: DefaultPaddingStyle,
 				},
 			},
 		}, nil
@@ -2633,7 +2628,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x0, // no compression
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{
@@ -2704,9 +2699,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 						VersionTLS10,
 					},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{
-					GetPaddingLen: BoringPaddingStyle,
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{
+					GetPaddingLen: DefaultPaddingStyle,
 				},
 			},
 		}, nil
@@ -2736,7 +2731,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x0, // no compression
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{
@@ -2806,9 +2801,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{
-					GetPaddingLen: BoringPaddingStyle,
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{
+					GetPaddingLen: DefaultPaddingStyle,
 				},
 			},
 		}, nil
@@ -2836,7 +2831,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -2878,8 +2873,8 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPreSharedKeyExtension{},
+				&TLSGREASEExtension{},
+				&TLSPreSharedKeyExtension{},
 			},
 		}, nil
 	case HelloChrome_112_PSK.Str():
@@ -2906,7 +2901,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				CompressionNone,
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&PSKKeyExchangeModesExtension{[]uint8{
 					PskModeDHE,
 				}},
@@ -2948,9 +2943,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 					PSSWithSHA512,
 					PKCS1WithSHA512,
 				}},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
-				&UtlsPreSharedKeyExtension{},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
+				&TLSPreSharedKeyExtension{},
 			},
 		}, nil
 	case HelloChrome_114_Padding_PSK.Str():
@@ -2977,7 +2972,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -3019,9 +3014,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
-				&UtlsPreSharedKeyExtension{},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
+				&TLSPreSharedKeyExtension{},
 			},
 		}, nil
 	// Chrome w/ Post-Quantum Key Agreement
@@ -3049,7 +3044,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				0x00, // compressionNone
 			},
 			Extensions: []TLSExtension{
-				&UtlsGREASEExtension{},
+				&TLSGREASEExtension{},
 				&SNIExtension{},
 				&ExtendedMasterSecretExtension{},
 				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
@@ -3093,9 +3088,9 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&ApplicationSettingsExtension{
 					SupportedProtocols: []string{"h2"},
 				},
-				&UtlsGREASEExtension{},
-				&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle},
-				&UtlsPreSharedKeyExtension{},
+				&TLSGREASEExtension{},
+				&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle},
+				&TLSPreSharedKeyExtension{},
 			},
 		}, nil
 	default:
@@ -3110,14 +3105,13 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 
 // ShuffleChromeTLSExtensions shuffles the extensions in the ClientHelloSpec to avoid ossification.
 // It shuffles every extension except GREASE, padding and pre_shared_key extensions.
-//
 // This feature was first introduced by Chrome 106.
 func ShuffleChromeTLSExtensions(exts []TLSExtension) []TLSExtension {
 	// unshufCheck checks if the exts[idx] is a GREASE/padding/pre_shared_key extension,
 	// and returns true on success. For these extensions are considered positionally invariant.
 	var skipShuf = func(idx int, exts []TLSExtension) bool {
 		switch exts[idx].(type) {
-		case *UtlsGREASEExtension, *UtlsPaddingExtension, PreSharedKeyExtension:
+		case *TLSGREASEExtension, *TLSPaddingExtension, PreSharedKeyExtension:
 			return true
 		default:
 			return false
@@ -3166,7 +3160,7 @@ func (uconn *UConn) applyPresetByID(id ClientHelloID) (err error) {
 		default:
 			spec, err = id.ToSpec()
 			if err != nil {
-				spec, err = UTLSIdToSpec(id)
+				spec, err = TLSIdToSpec(id)
 				if err != nil {
 					return err
 				}
@@ -3280,7 +3274,6 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 		hello.CompressionMethods = []uint8{CompressionNone}
 	}
 
-	// Currently, GREASE is assumed to come from BoringSSL
 	grease_bytes := make([]byte, 2*ssl_grease_last_index)
 	grease_extensions_seen := 0
 	_, err = io.ReadFull(uconn.config.rand(), grease_bytes)
@@ -3290,7 +3283,7 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 	for i := range uconn.greaseSeed {
 		uconn.greaseSeed[i] = binary.LittleEndian.Uint16(grease_bytes[2*i : 2*i+2])
 	}
-	if GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_extension1) == GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_extension2) {
+	if GetGREASEValue(uconn.greaseSeed, ssl_grease_extension1) == GetGREASEValue(uconn.greaseSeed, ssl_grease_extension2) {
 		uconn.greaseSeed[ssl_grease_extension2] ^= 0x1010
 	}
 
@@ -3298,14 +3291,13 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 	copy(hello.CipherSuites, p.CipherSuites)
 	for i := range hello.CipherSuites {
 		if isGREASEUint16(hello.CipherSuites[i]) { // just in case the user set a GREASE value instead of unGREASEd
-			hello.CipherSuites[i] = GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_cipher)
+			hello.CipherSuites[i] = GetGREASEValue(uconn.greaseSeed, ssl_grease_cipher)
 		}
 	}
 
 	// A random session ID is used to detect when the server accepted a ticket
 	// and is resuming a session (see RFC 5077). In TLS 1.3, it's always set as
 	// a compatibility measure (see RFC 8446, Section 4.1.2).
-	//
 	// The session ID is not set for Quic connections (see RFC 9001, Section 8.4).
 	if uconn.quic == nil {
 		var sessionID [32]byte
@@ -3332,12 +3324,12 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 			if uconn.config.EncryptedClientHelloConfigList != nil {
 				ext.ServerName = string(ech.config.PublicName)
 			}
-		case *UtlsGREASEExtension:
+		case *TLSGREASEExtension:
 			switch grease_extensions_seen {
 			case 0:
-				ext.Value = GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_extension1)
+				ext.Value = GetGREASEValue(uconn.greaseSeed, ssl_grease_extension1)
 			case 1:
-				ext.Value = GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_extension2)
+				ext.Value = GetGREASEValue(uconn.greaseSeed, ssl_grease_extension2)
 				ext.Body = []byte{0}
 			default:
 				return errors.New("at most 2 grease extensions are supported")
@@ -3346,7 +3338,7 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 		case *SupportedCurvesExtension:
 			for i := range ext.Curves {
 				if isGREASEUint16(uint16(ext.Curves[i])) {
-					ext.Curves[i] = CurveID(GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_group))
+					ext.Curves[i] = CurveID(GetGREASEValue(uconn.greaseSeed, ssl_grease_group))
 				}
 			}
 		case *KeyShareExtension:
@@ -3363,7 +3355,7 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 			for i := range ext.KeyShares {
 				curveID := ext.KeyShares[i].Group
 				if isGREASEUint16(uint16(curveID)) { // just in case the user set a GREASE value instead of unGREASEd
-					ext.KeyShares[i].Group = CurveID(GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_group))
+					ext.KeyShares[i].Group = CurveID(GetGREASEValue(uconn.greaseSeed, ssl_grease_group))
 					continue
 				}
 				if len(ext.KeyShares[i].Data) > 1 {
@@ -3413,7 +3405,7 @@ func (uconn *UConn) ApplyPreset(p *ClientHelloSpec) error {
 		case *SupportedVersionsExtension:
 			for i := range ext.Versions {
 				if isGREASEUint16(ext.Versions[i]) { // just in case the user set a GREASE value instead of unGREASEd
-					ext.Versions[i] = GetBoringGREASEValue(uconn.greaseSeed, ssl_grease_version)
+					ext.Versions[i] = GetGREASEValue(uconn.greaseSeed, ssl_grease_version)
 				}
 			}
 		case *NPNExtension:
@@ -3557,7 +3549,7 @@ func generateRandomizedSpec(
 
 	curves := SupportedCurvesExtension{curveIDs}
 
-	padding := UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle}
+	padding := TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle}
 	reneg := RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient}
 
 	p.Extensions = []TLSExtension{
@@ -3618,7 +3610,6 @@ func generateRandomizedSpec(
 		// appear when an ALPN extension is present
 		// (https://datatracker.ietf.org/doc/html/draft-vvv-tls-alps-01#section-3).
 		// ALPS is a draft specification at this time, but appears in
-		// Chrome/BoringSSL.
 		if WithALPN {
 
 			// ALPS is a new addition to generateRandomizedSpec. Use a salted

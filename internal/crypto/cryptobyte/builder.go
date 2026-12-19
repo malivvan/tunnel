@@ -1,7 +1,3 @@
-// Copyright 2017 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package cryptobyte
 
 import (
@@ -12,9 +8,7 @@ import (
 // A Builder builds byte strings from fixed-length and length-prefixed values.
 // Builders either allocate space as needed, or are ‘fixed’, which means that
 // they write into a given buffer and produce an error if it's exhausted.
-//
 // The zero value is a usable Builder that allocates space as needed.
-//
 // Simple values are marshaled and appended to a Builder using methods on the
 // Builder. Length-prefixed values are marshaled by providing a
 // BuilderContinuation, which is a function that writes the inner contents of
@@ -128,7 +122,6 @@ func (b *Builder) AddBytes(v []byte) {
 // length prefix. After the continuation returns, the child must be considered
 // invalid, i.e. users must not store any copies or references of the child
 // that outlive the continuation.
-//
 // If the continuation panics with a value of type BuildError then the inner
 // error will be returned as the error from Bytes. If the child panics
 // otherwise then Bytes will repanic with the same value.

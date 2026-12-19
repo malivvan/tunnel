@@ -1,7 +1,3 @@
-// Copyright 2012 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -20,15 +16,10 @@ import (
 // A SessionState is a resumable session.
 type SessionState struct {
 	// Encoded as a SessionState (in the language of RFC 8446, Section 3).
-	//
 	//   enum { server(1), client(2) } SessionStateType;
-	//
 	//   opaque Certificate<1..2^24-1>;
-	//
 	//   Certificate CertificateChain<0..2^24-1>;
-	//
 	//   opaque Extra<0..2^24-1>;
-	//
 	//   struct {
 	//       uint16 version;
 	//       SessionStateType type;
@@ -57,15 +48,12 @@ type SessionState struct {
 	//           };
 	//       };
 	//   } SessionState;
-	//
 
 	// Extra is ignored by internal/tls, but is encoded by [SessionState.Bytes]
 	// and parsed by [ParseSessionState].
-	//
 	// This allows [Config.UnwrapSession]/[Config.WrapSession] and
 	// [ClientSessionCache] implementations to store and retrieve additional
 	// data alongside this session.
-	//
 	// To allow different layers in a protocol stack to share this field,
 	// applications must only append to it, not replace it, and must use entries
 	// that can be recognized even if out of order (for example, by starting
@@ -102,7 +90,6 @@ type SessionState struct {
 // Bytes encodes the session, including any private fields, so that it can be
 // parsed by [ParseSessionState]. The encoding contains secret values critical
 // to the security of future and possibly past sessions.
-//
 // The specific encoding should be considered opaque and may change incompatibly
 // between Go versions.
 func (s *SessionState) Bytes() ([]byte, error) {
@@ -347,7 +334,6 @@ func (c *Config) encryptTicket(state []byte, ticketKeys []ticketKey) ([]byte, er
 
 // DecryptTicket decrypts a ticket encrypted by [Config.EncryptTicket]. It can
 // be used as a [Config.UnwrapSession] implementation.
-//
 // If the ticket can't be decrypted or parsed, DecryptTicket returns (nil, nil).
 func (c *Config) DecryptTicket(identity []byte, cs ConnectionState) (*SessionState, error) {
 	ticketKeys := c.ticketKeys(nil)
@@ -402,7 +388,6 @@ type ClientSessionState struct {
 
 // ResumptionState returns the session ticket sent by the server (also known as
 // the session's identity) and the state necessary to resume this session.
-//
 // It can be called by [ClientSessionCache.Put] to serialize (with
 // [SessionState.Bytes]) and store the session.
 func (cs *ClientSessionState) ResumptionState() (ticket []byte, state *SessionState, err error) {
@@ -414,7 +399,6 @@ func (cs *ClientSessionState) ResumptionState() (ticket []byte, state *SessionSt
 
 // NewResumptionState returns a state value that can be returned by
 // [ClientSessionCache.Get] to resume a previous session.
-//
 // state needs to be returned by [ParseSessionState], and the ticket and session
 // state must have been returned by [ClientSessionState.ResumptionState].
 func NewResumptionState(ticket []byte, state *SessionState) (*ClientSessionState, error) {
@@ -430,7 +414,7 @@ func NewResumptionState(ticket []byte, state *SessionState) (*ClientSessionState
 // // usedOldKey will be true if the key used for decryption is
 // // not the first in the []TicketKey slice
 // //
-// // [uTLS] changed to be made public and take a TicketKeys and use a fake conn receiver
+// //  changed to be made public and take a TicketKeys and use a fake conn receiver
 // func DecryptTicketWith(encrypted []byte, tks TicketKeys) (plaintext []byte, usedOldKey bool) {
 // 	// create fake conn
 // 	c := &Conn{

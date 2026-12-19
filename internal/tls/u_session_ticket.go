@@ -5,12 +5,12 @@ import "io"
 type ISessionTicketExtension interface {
 	TLSExtension
 
-	// If false is returned, utls will invoke `InitializeByUtls()` for the necessary initialization.
+	// If false is returned, the client invokes `InitializeByTLS()` for the necessary initialization.
 	Initializable
 
-	// InitializeByUtls is invoked when IsInitialized() returns false.
+	// InitializeByTLS is invoked when IsInitialized() returns false.
 	// It initializes the extension using a real and valid TLS 1.2 session.
-	InitializeByUtls(session *SessionState, ticket []byte)
+	InitializeByTLS(session *SessionState, ticket []byte)
 
 	GetSession() *SessionState
 
@@ -26,7 +26,7 @@ type SessionTicketExtension struct {
 
 func (e *SessionTicketExtension) writeToUConn(uc *UConn) error {
 	// session states are handled later. At this point tickets aren't
-	// being loaded by utls, so don't write anything to the UConn.
+	// being loaded, so don't write anything to the UConn.
 	uc.HandshakeState.Hello.TicketSupported = true // This doesn't really matter, this field is only used to add session ticket ext in go tls.
 	return nil
 }
@@ -56,9 +56,9 @@ func (e *SessionTicketExtension) IsInitialized() bool {
 	return e.Initialized
 }
 
-func (e *SessionTicketExtension) InitializeByUtls(session *SessionState, ticket []byte) {
-	uAssert(!e.Initialized, "tls: InitializeByUtls failed: the SessionTicketExtension is initialized")
-	uAssert(session.version == VersionTLS12 && session != nil && ticket != nil, "tls: InitializeByUtls failed: the session is not a tls 1.2 session")
+func (e *SessionTicketExtension) InitializeByTLS(session *SessionState, ticket []byte) {
+	uAssert(!e.Initialized, "tls: InitializeByTLS failed: the SessionTicketExtension is initialized")
+	uAssert(session.version == VersionTLS12 && session != nil && ticket != nil, "tls: InitializeByTLS failed: the session is not a tls 1.2 session")
 	e.Session = session
 	e.Ticket = ticket
 	e.Initialized = true

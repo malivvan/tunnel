@@ -1,5 +1,4 @@
-// The multiplexer in this file implements a stripped, self-contained version 2
-// multiplexing protocol.
+// The stream multiplexer in this file is stripped and self-contained.
 
 package tunnel
 
@@ -17,7 +16,7 @@ import (
 	"time"
 )
 
-// multiplexer protocol version 2 frame layout:
+// stream multiplexer frame layout:
 //
 //	+---------------+---------------+-------------------------------+
 //	| VERSION (1B)  |    CMD (1B)   |          LENGTH (2B)          |
@@ -40,12 +39,12 @@ const (
 	cmdPSH             // stream data
 	cmdNOP             // keep-alive
 
-	// cmdUPD reports bytes consumed and the receive window (protocol v2).
+	// cmdUPD reports bytes consumed and the receive window.
 	cmdUPD
 	szCmdUPD = 8
 
 	// initialPeerWindow is the initial estimate of the peer's receive window
-	// advertised by the version 2 multiplexing protocol.
+	// advertised by the stream multiplexing protocol.
 	initialPeerWindow = 262144
 )
 
@@ -66,7 +65,7 @@ func (timeoutError) Unwrap() error   { return os.ErrDeadlineExceeded }
 
 var errTimeout net.Error = timeoutError{}
 
-// muxSession is the stripped version 2 multiplexer session: it owns the
+// muxSession is the stripped stream multiplexer session: it owns the
 // encrypted io.ReadWriteCloser, multiplexes streams and implements per-stream
 // sliding window flow control. Traffic shaping, the slab allocator and protocol
 // v1 are intentionally omitted.

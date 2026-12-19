@@ -1,17 +1,3 @@
-// Copyright 2025 MinIO Inc.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 package compress
 
 import (
@@ -39,7 +25,7 @@ const (
 	// ChunkTypePadding is a padding chunk.
 	ChunkTypePadding = 0xfe
 
-	// ChunkTypeStreamIdentifier is the Snappy/S2/MinLZ stream id chunk.
+	// ChunkTypeStreamIdentifier is the stream identifier chunk.
 	ChunkTypeStreamIdentifier = 0xff
 
 	// MaxUserChunkSize is the maximum possible size of a single chunk.
@@ -79,19 +65,14 @@ const (
 )
 
 const (
-	checksumSize     = 4
-	chunkHeaderSize  = 4
-	magicChunk       = "\xff\x06\x00\x00" + magicBody
-	magicBodySnappy  = "sNaPpY"
-	magicBodyS2      = "S2sTwO"
-	magicBody        = "MinLz"
-	magicBodyLen     = len(magicBody) + 1
-	magicChunkS2     = "\xff\x06\x00\x00" + magicBodyS2
-	magicChunkSnappy = "\xff\x06\x00\x00" + magicBodySnappy
-	maxBlockLog      = 23
+	checksumSize    = 4
+	chunkHeaderSize = 4
+	magicChunk      = "\xff\x06\x00\x00" + magicBody
+	magicBody       = "LzBlk"
+	magicBodyLen    = len(magicBody) + 1
+	maxBlockLog     = 23
 
 	// maxBlockSize is the maximum size of the input to encodeBlock.
-	//
 	// For the framing format (Writer type instead of Encode function),
 	// this is the maximum uncompressed size of a block.
 	maxBlockSize = 1 << maxBlockLog
@@ -103,12 +84,6 @@ const (
 
 	// Default block size
 	defaultBlockSize = 2 << 20
-
-	// maxSnappyBlockSize is the maximum snappy block size in streams.
-	maxSnappyBlockSize = 1 << 16
-
-	// maxS2BlockSize is the maximum s2 block size in streams.
-	maxS2BlockSize = 4 << 20
 
 	obufHeaderLen = checksumSize + chunkHeaderSize
 
@@ -134,23 +109,25 @@ func errIdentifierLen(n int) error {
 const (
 	chunkTypeLegacyCompressedData       = 0x00
 	chunkTypeUncompressedData           = 0x01
-	chunkTypeMinLZCompressedData        = 0x02
-	chunkTypeMinLZCompressedDataCompCRC = 0x03
-	chunkTypeMinLZSIMD                  = 0x10
+	chunkTypeBlockCompressedData        = 0x02
+	chunkTypeBlockCompressedDataCompCRC = 0x03
+	chunkTypeBlockSIMD                  = 0x10
 	chunkTypeEOF                        = 0x20
 	maxNonSkippableChunk                = 0x3f
-	chunkTypeIndex                      = 0x40 // chunk id of MinLZ index
+	chunkTypeIndex                      = 0x40 // chunk id of Block index
 	chunkTypeSearchInfo                 = 0x44 // search table info (per-stream)
 	chunkTypeSearchTable                = 0x45 // block search table (per-block)
 	chunkTypeSearchTableCompressed      = 0x46 // compressed block search table (per-block)
 	chunkTypeRemoteBlockRef             = 0x47 // remote block reference (sidecar)
-	legacyIndexChunk                    = 0x99 // S2 index chunk id (now in user-skippable range)
+	legacyIndexChunk                    = 0x99 // legacy index chunk id (now in user-skippable range)
 )
+
+// indexChunk is reserved for the legacy index chunk id.
+const _ = legacyIndexChunk
 
 var crcTable = crc32.MakeTable(crc32.Castagnoli)
 
-// crc implements the checksum specified in section 3 of
-// https://github.com/google/snappy/blob/master/framing_format.txt
+// crc implements the CRC-32C checksum with stream masking.
 func crc(b []byte) uint32 {
 	return crcMask(crc32.Update(0, crcTable, b))
 }

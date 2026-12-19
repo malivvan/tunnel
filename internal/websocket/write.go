@@ -19,9 +19,7 @@ import (
 
 // Writer returns a writer bounded by the context that will write
 // a WebSocket message of type dataType to the connection.
-//
 // You must close the writer once you have written the entire message.
-//
 // Only one writer can be open at a time, multiple calls will block until the previous writer
 // is closed.
 func (c *Conn) Writer(ctx context.Context, typ MessageType) (io.WriteCloser, error) {
@@ -33,9 +31,7 @@ func (c *Conn) Writer(ctx context.Context, typ MessageType) (io.WriteCloser, err
 }
 
 // Write writes a message to the connection.
-//
 // See the Writer method if you want to stream a message.
-//
 // If compression is disabled or the compression threshold is not met, then it
 // will write the message in a single frame.
 func (c *Conn) Write(ctx context.Context, typ MessageType, p []byte) error {

@@ -16,7 +16,7 @@ import (
 // Dial connects to a tunnel server at url (ws:// or wss://).
 //
 // The WebSocket handshake mimics the browser selected by WithProfile: on
-// native platforms the TLS ClientHello uses the profile's uTLS fingerprint and
+// native platforms the TLS ClientHello uses the profile's TLS fingerprint and
 // the HTTP upgrade request uses the profile's browser header order. On
 // js/wasm the host browser's native WebSocket performs the connection with its
 // genuine browser TLS fingerprint. The context bounds connection establishment

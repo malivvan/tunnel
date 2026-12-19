@@ -45,7 +45,6 @@ func (tps TransportParameters) Marshal() []byte {
 }
 
 // TransportParameter represents a Quic transport parameter.
-//
 // Caller will write the following to the wire:
 //
 //	var b []byte

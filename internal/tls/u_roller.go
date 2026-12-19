@@ -51,10 +51,9 @@ func NewRoller() (*Roller, error) {
 // Dial attempts to establish connection to given address using different HelloIDs.
 // If a working HelloID is found, it is used again for subsequent Dials.
 // If tcp connection fails or all HelloIDs are tried, returns with last error.
-//
 // Usage examples:
 //
-//	Dial("tcp4", "google.com:443", "google.com")
+//	Dial("tcp4", "example.com:443", "example.com")
 //	Dial("tcp", "10.23.144.22:443", "mywebserver.org")
 func (c *Roller) Dial(network, addr, serverName string) (*UConn, error) {
 	helloIDs := make([]ClientHelloID, len(c.HelloIDs))

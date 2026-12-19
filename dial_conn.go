@@ -16,7 +16,7 @@ import (
 // already established connection. conn may be anything from an
 // io.ReadWriteCloser to a net.Conn; missing net.Conn methods are supplied
 // dynamically by NetConn. For wss/https URLs the provided connection is
-// wrapped with the profile's uTLS ClientHello before the WebSocket upgrade.
+// wrapped with the profile's TLS ClientHello before the WebSocket upgrade.
 func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts ...DialOption) (*Tunnel, error) {
 	if conn == nil {
 		return nil, errNilConn

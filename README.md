@@ -7,16 +7,16 @@
 
 `github.com/malivvan/tunnel` implements minimal, self-contained, bidirectional
 multiplexed network tunnels over WebSocket connections whose client side mimics
-browser TLS fingerprints. Required WebSocket, TLS/uTLS, profile and crypto
-subsets are embedded under `internal/` (with the minlz block codec under
-`internal/compress`), and compression is exclusively minlz.
+browser TLS fingerprints. The WebSocket, TLS, browser-profile and crypto
+components are implemented under `internal/`, and tunnel packets are optionally
+compressed by the internal block codec in `internal/compress`.
 
 Each tunnel is a single connection carrying:
 
 - a post-quantum hybrid handshake: **X25519 + ML-KEM-768**;
 - an authenticated encrypted transport using **XChaCha20-Poly1305**;
-- a stripped, self-contained **version 2 stream multiplexer** with
-  flow-controlled streams (`SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames);
+- a **stream multiplexer** with flow-controlled streams (`SYN`, `FIN`, `PSH`,
+  `NOP`, `UPD` frames);
 - always-on heartbeats with a **10s minimum interval** to detect broken peers
   and remote closure promptly.
 
@@ -51,30 +51,28 @@ package runs directly over a tunnel.
 
 ## Features
 
-- **Self-contained implementation**: the required WebSocket, TLS/uTLS,
-  browser-profile and crypto subsets are embedded under `internal/`; no
-  external third-party modules beyond the rpc integration are required.
+- **Self-contained implementation**: the WebSocket, TLS, browser-profile and
+  crypto components are built into `internal/`; the only external module
+  dependency is the `binco` rpc integration.
 - **Browser-mimicking WebSocket client on every platform**: on native
-  platforms the in-tree `internal/profiles` and `internal/tls` packages provide
-  uTLS ClientHello fingerprints (Chrome, Firefox, Safari, iOS) and the upgrade
-  request uses the browser's WebSocket header order; on js/wasm the host
-  browser's native WebSocket supplies its genuine browser fingerprint and
-  handshake headers.
+  platforms the internal `profiles` and `tls` packages provide TLS ClientHello
+  fingerprints (Chrome, Firefox, Safari, iOS) and the upgrade request uses the
+  browser's WebSocket header order. On js/wasm the host browser's native
+  WebSocket supplies its genuine browser fingerprint and handshake headers.
 - **WebSocket server without `net/http`**: `(*Server).ServeConn` upgrades raw
-  connections with the in-tree `internal/websocket` implementation, on top of
-  raw TCP or the in-tree TLS listener.
-- **Exclusive minlz compression**: tunnel packets are optionally compressed
-  with an extracted subset of
-  [`minio/minlz`](https://github.com/minio/minlz) (block level, fastest level)
-  when that reduces their size. No other compression library is used.
+  connections with the internal WebSocket implementation, over raw TCP or the
+  internal TLS listener.
+- **Internal block compression**: tunnel packets are optionally compressed with
+  the block codec in `internal/compress` (block level, fastest level) whenever
+  that reduces their size. No other compression library is used.
 - **Hybrid key exchange**: ephemeral X25519 plus ML-KEM-768 (FIPS 203),
   combined with HKDF-SHA256 over the handshake transcript and optional PSK
   mixing.
 - **XChaCha20-Poly1305** per direction with monotonic message-sequence nonces
   and in-place decryption / reusable write buffers.
-- **Stripped version 2 multiplexer**: `SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames,
-  per-stream sliding-window flow control, session receive-buffer bound and
-  half-close support. Traffic shaping, the slab allocator and protocol v1 are
+- **Stream multiplexer**: `SYN`, `FIN`, `PSH`, `NOP`, `UPD` frames, per-stream
+  sliding-window flow control, session receive-buffer bound and half-close
+  support. Traffic shaping, the slab allocator and protocol v1 are
   intentionally omitted.
 - **Arbitrary transports**: create tunnels over anything from an
   `io.ReadWriteCloser` to a `net.Conn` using `NewClient`, `NewServerConn`,
@@ -89,8 +87,8 @@ package runs directly over a tunnel.
 - **binco rpc integration**: `*Tunnel` and `*Server` implement `net.Listener`,
   `(*Tunnel).Dialer` returns an `rpc.DialerFunc`, and `DialRPC`/`ServeRPC`
   helpers are provided.
-- **js/wasm**: same client API on `GOOS=js GOARCH=wasm` using the browser's
-  native WebSocket; server methods return `ErrUnsupported`.
+- **js/wasm**: the same client API on `GOOS=js GOARCH=wasm` using the host
+  browser's native WebSocket; server methods return `ErrUnsupported`.
 
 ## Installation
 
@@ -169,7 +167,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	// Terminate TLS with the in-tree TLS implementation; no net/http is involved.
+	// Terminate TLS with the internal TLS implementation; no net/http is involved.
 	ln := tunnel.NewTLSListener(rawLn, mustTLSConfig())
 	go func() {
 		if err := srv.Serve(ln); err != nil {
@@ -431,7 +429,7 @@ defer tun.Close()
 ```
 
 For `wss://` and `https://` URLs the provided connection is wrapped with the
-selected uTLS ClientHello before the WebSocket upgrade.
+selected TLS ClientHello before the WebSocket upgrade.
 
 ### ListenAndServe convenience
 
@@ -540,7 +538,7 @@ stream, err := tun.Open()
 client, tun, err := tunnel.DialRPC(ctx, "wss://example.com/tunnel", nil)
 ```
 
-The hybrid handshake, XChaCha20-Poly1305 encryption and multiplexing run
+The hybrid handshake, XChaCha20-Poly1305 encryption and stream multiplexing run
 unchanged in WebAssembly. `DialConn` and server methods exist with matching
 signatures and return `ErrUnsupported` on js/wasm.
 
@@ -562,10 +560,10 @@ GOOS=js GOARCH=wasm go build ./...
    transports use binary messages; raw RWC transports use a 4-byte big-endian
    length prefix.
 5. Each packet plaintext starts with a one-byte compression flag (`0` raw,
-   `1` minlz) followed by the payload. Compressible chunks are encoded with the
-   extracted minlz block codec (`LevelFastest`) whenever that is smaller than
+   `1` compressed) followed by the payload. Compressible chunks are encoded
+   with the internal block codec (`LevelFastest`) whenever that is smaller than
    the original bytes.
-6. The decrypted stream carries version 2 multiplexer frames (8-byte header:
+6. The decrypted stream carries stream multiplexer frames (8-byte header:
    `version|cmd|length(uint16 LE)|streamID(uint32 LE)`).
 
 Security notes: the tunnel encryption is independent of transport TLS and can
@@ -613,5 +611,4 @@ rpc integration.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party notices for embedded codecs and
-protocol components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT — see [LICENSE](LICENSE).

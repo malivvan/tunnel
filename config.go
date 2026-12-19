@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Default configuration values. The multiplexer always speaks protocol
-// version 2.
+// Default configuration values. The multiplexer implements flow-controlled
+// streams with keep-alives.
 const (
 	// MinKeepAliveInterval is the minimum heartbeat interval. Keep-alives
 	// cannot be tuned below 10s so a dead peer is detected promptly.
@@ -44,7 +44,7 @@ type Config struct {
 	// tunnel.
 	MaxReceiveBuffer int
 
-	// MaxStreamBuffer is the per-stream receive window advertised in version 2
+	// MaxStreamBuffer is the per-stream receive window advertised in
 	// flow-control updates.
 	MaxStreamBuffer int
 

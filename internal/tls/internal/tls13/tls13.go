@@ -1,7 +1,3 @@
-// Copyright 2024 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 // Package tls13 implements the TLS 1.3 Key Schedule as specified in RFC 8446,
 // Section 7.1 and allowed by FIPS 140-3 IG 2.4.B Resolution 7.
 package tls13
@@ -23,7 +19,6 @@ func ExpandLabel[H fips140.Hash](hash func() H, secret []byte, label string, con
 		// It should be impossible for this to panic: labels are fixed strings,
 		// and context is either a fixed-length computed hash, or parsed from a
 		// field which has the same length limitation.
-		//
 		// Another reasonable approach might be to return a randomized slice if
 		// we encounter an error, which would break the connection, but avoid
 		// panicking. This would perhaps be safer but significantly more

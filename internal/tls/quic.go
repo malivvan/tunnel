@@ -1,7 +1,3 @@
-// Copyright 2023 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -38,7 +34,6 @@ func (l QUICEncryptionLevel) String() string {
 
 // A QUICConn represents a connection which uses a Quic implementation as the underlying
 // transport as described in RFC 9001.
-//
 // Methods of QUICConn are not safe for concurrent use.
 type QUICConn struct {
 	conn *Conn
@@ -68,7 +63,6 @@ const (
 	// QUICSetReadSecret and QUICSetWriteSecret provide the read and write
 	// secrets for a given encryption level.
 	// QUICEvent.Level, QUICEvent.Data, and QUICEvent.Suite are set.
-	//
 	// Secrets for the Initial encryption level are derived from the initial
 	// destination connection ID, and are not provided by the QUICConn.
 	QUICSetReadSecret
@@ -86,7 +80,6 @@ const (
 	// Quic transport parameters to send to the peer. The caller should set
 	// the transport parameters with QUICConn.SetTransportParameters and call
 	// QUICConn.NextEvent again.
-	//
 	// If transport parameters are set before calling QUICConn.Start, the
 	// connection will never generate a QUICTransportParametersRequired event.
 	QUICTransportParametersRequired
@@ -102,10 +95,8 @@ const (
 
 	// QUICResumeSession indicates that a client is attempting to resume a previous session.
 	// [QUICEvent.SessionState] is set.
-	//
 	// For client connections, this event occurs when the session ticket is selected.
 	// For server connections, this event occurs when receiving the client's session ticket.
-	//
 	// The application may set [QUICEvent.SessionState.EarlyData] to false before the
 	// next call to [QUICConn.NextEvent] to decline 0-RTT even if the session supports it.
 	QUICResumeSession
@@ -125,7 +116,6 @@ const (
 )
 
 // A QUICEvent is an event occurring on a Quic connection.
-//
 // The type of event is specified by the Kind field.
 // The contents of the other fields are kind-specific.
 type QUICEvent struct {
@@ -180,7 +170,6 @@ type quicState struct {
 
 // QUICClient returns a new TLS client side connection using QUICTransport as the
 // underlying transport. The config cannot be nil.
-//
 // The config's MinVersion must be at least TLS 1.3.
 func QUICClient(config *QUICConfig) *QUICConn {
 	return newQUICConn(Client(nil, config.TLSConfig), config)
@@ -188,7 +177,6 @@ func QUICClient(config *QUICConfig) *QUICConn {
 
 // QUICServer returns a new TLS server side connection using QUICTransport as the
 // underlying transport. The config cannot be nil.
-//
 // The config's MinVersion must be at least TLS 1.3.
 func QUICServer(config *QUICConfig) *QUICConn {
 	return newQUICConn(Server(nil, config.TLSConfig), config)
@@ -208,7 +196,6 @@ func newQUICConn(conn *Conn, config *QUICConfig) *QUICConn {
 
 // Start starts the client or server handshake protocol.
 // It may produce connection events, which may be read with [QUICConn.NextEvent].
-//
 // Start must be called at most once.
 func (q *QUICConn) Start(ctx context.Context) error {
 	if q.conn.quic.started {
@@ -358,7 +345,6 @@ func (q *QUICConn) ConnectionState() ConnectionState {
 }
 
 // SetTransportParameters sets the transport parameters to send to the peer.
-//
 // Server connections may delay setting the transport parameters until after
 // receiving the client's transport parameters. See [QUICTransportParametersRequired].
 func (q *QUICConn) SetTransportParameters(params []byte) {
@@ -489,7 +475,6 @@ func (c *Conn) quicRejectedEarlyData() {
 
 // quicWaitForSignal notifies the QUICConn that handshake progress is blocked,
 // and waits for a signal that the handshake should proceed.
-//
 // The handshake may become blocked waiting for handshake bytes
 // or for the user to provide transport parameters.
 func (c *Conn) quicWaitForSignal() error {

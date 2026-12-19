@@ -1,7 +1,3 @@
-// Copyright 2010 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 // TLS low level connection and record layer
 
 package tls
@@ -100,7 +96,7 @@ type Conn struct {
 	// clientProtocol is the negotiated ALPN protocol.
 	clientProtocol string
 
-	utls utlsConnExtraFields // [UTLS] used for extensive things such as ALPS, PSK, etc
+	tlsfp tlsfpConnExtraFields //  used for extensive things such as ALPS, PSK, etc
 
 	// input/output
 	in, out   halfConn
@@ -321,7 +317,6 @@ func extractPadding(payload []byte) (toRemove int, good byte) {
 	// full block's worth of padding, replace the final block with another
 	// block. If the MAC check passed but the padding check failed, the
 	// last byte of that block decrypted to the block size.
-	//
 	// See also macAndPaddingGood logic below.
 	paddingLen &= good
 
@@ -451,7 +446,6 @@ func (hc *halfConn) decrypt(record []byte) ([]byte, recordType, error) {
 		// padding failures from MAC failures. Depending on what value
 		// of paddingLen was returned on bad padding, distinguishing
 		// bad MAC from bad padding can lead to an attack.
-		//
 		// See also the logic at the end of extractPadding.
 		macAndPaddingGood := subtle.ConstantTimeCompare(localMAC, remoteMAC) & int(paddingGood)
 		if macAndPaddingGood != 1 {
@@ -765,7 +759,6 @@ func (c *Conn) readRecordOrCCS(expectChangeCipherSpec bool) error {
 		if !handshakeComplete || expectChangeCipherSpec {
 			return c.in.setErrorLocked(c.sendAlert(alertUnexpectedMessage))
 		}
-		// Some OpenSSL servers send empty records in order to randomize the
 		// CBC IV. Ignore a limited number of empty records.
 		if len(data) == 0 {
 			return c.retryReadRecord(expectChangeCipherSpec)
@@ -880,7 +873,6 @@ const (
 
 // maxPayloadSizeForWrite returns the maximum TLS payload size to use for the
 // next application data record. There is the following trade-off:
-//
 //   - For latency-sensitive applications, such as web browsing, each TLS
 //     record should fit in one TCP segment.
 //   - For throughput-sensitive applications, such as large file transfers,
@@ -890,8 +882,6 @@ const (
 // the first 1MB of data, then use larger records for subsequent data, and
 // reset back to smaller records after the connection becomes idle. See "High
 // Performance Web Networking", Chapter 4, or:
-// https://www.igvita.com/2013/10/24/optimizing-tls-record-size-and-buffering-latency/
-//
 // In the interests of simplicity and determinism, this code does not attempt
 // to reset the record size once the connection is idle, however.
 func (c *Conn) maxPayloadSizeForWrite(typ recordType) int {
@@ -1160,8 +1150,8 @@ func (c *Conn) unmarshalHandshakeMessage(data []byte, transcript transcriptHash)
 		}
 	case typeFinished:
 		m = new(finishedMsg)
-	// [uTLS] Commented typeEncryptedExtensions to force
-	// utlsHandshakeMessageType to handle it
+	//  Commented typeEncryptedExtensions to force
+	// tlsfpHandshakeMessageType to handle it
 	// case typeEncryptedExtensions:
 	// 	m = new(encryptedExtensionsMsg)
 	case typeEndOfEarlyData:
@@ -1169,13 +1159,13 @@ func (c *Conn) unmarshalHandshakeMessage(data []byte, transcript transcriptHash)
 	case typeKeyUpdate:
 		m = new(keyUpdateMsg)
 	default:
-		// [UTLS SECTION BEGINS]
+
 		var err error
-		m, err = c.utlsHandshakeMessageType(data[0]) // see u_conn.go
+		m, err = c.tlsfpHandshakeMessageType(data[0]) // see u_conn.go
 		if err == nil {
 			break
 		}
-		// [UTLS SECTION ENDS]
+
 		return nil, c.in.setErrorLocked(c.sendAlert(alertUnexpectedMessage))
 	}
 
@@ -1200,7 +1190,6 @@ var (
 )
 
 // Write writes data to the connection.
-//
 // As Write calls [Conn.Handshake], in order to prevent indefinite blocking a deadline
 // must be set for both [Conn.Read] and Write before Write is called when the handshake
 // has not yet completed. See [Conn.SetDeadline], [Conn.SetReadDeadline], and
@@ -1241,10 +1230,6 @@ func (c *Conn) Write(b []byte) (int, error) {
 	// attack when using block mode ciphers due to predictable IVs.
 	// This can be prevented by splitting each Application Data
 	// record into two records, effectively randomizing the IV.
-	//
-	// https://www.openssl.org/~bodo/tls-cbc.txt
-	// https://bugzilla.mozilla.org/show_bug.cgi?id=665814
-	// https://www.imperialviolet.org/2012/01/15/beastfollowup.html
 
 	var m int
 	if len(b) > 1 && c.vers == VersionTLS10 {
@@ -1375,7 +1360,6 @@ func (c *Conn) handleKeyUpdate(keyUpdate *keyUpdateMsg) error {
 }
 
 // Read reads data from the connection.
-//
 // As Read calls [Conn.Handshake], in order to prevent indefinite blocking a deadline
 // must be set for both Read and [Conn.Write] before Read is called when the handshake
 // has not yet completed. See [Conn.SetDeadline], [Conn.SetReadDeadline], and
@@ -1412,7 +1396,6 @@ func (c *Conn) Read(b []byte) (int, error) {
 	// where the HTTP response reading goroutine would otherwise not observe
 	// the EOF until its next read, by which time a client goroutine might
 	// have already tried to reuse the HTTP connection for a new request.
-	// See https://golang.org/cl/76400046 and https://golang.org/issue/3514
 	if n != 0 && c.input.Len() == 0 && c.rawInput.Len() > 0 &&
 		recordType(c.rawInput.Bytes()[0]) == recordTypeAlert {
 		if err := c.readRecord(); err != nil {
@@ -1489,13 +1472,10 @@ func (c *Conn) closeNotify() error {
 
 // Handshake runs the client or server handshake
 // protocol if it has not yet been run.
-//
 // Most uses of this package need not call Handshake explicitly: the
 // first [Conn.Read] or [Conn.Write] will call it automatically.
-//
 // For control over canceling or setting a timeout on a handshake, use
 // [Conn.HandshakeContext] or the [Dialer]'s DialContext method instead.
-//
 // In order to avoid denial of service attacks, the maximum RSA key size allowed
 // in certificates sent by either the TLS server or client is limited to 8192
 // bits. This limit can be overridden by setting tlsmaxrsasize in the GODEBUG
@@ -1506,12 +1486,10 @@ func (c *Conn) Handshake() error {
 
 // HandshakeContext runs the client or server handshake
 // protocol if it has not yet been run.
-//
 // The provided Context must be non-nil. If the context is canceled before
 // the handshake is complete, the handshake is interrupted and an error is returned.
 // Once the handshake has completed, cancellation of the context will not affect the
 // connection.
-//
 // Most uses of this package need not call HandshakeContext explicitly: the
 // first [Conn.Read] or [Conn.Write] will call it automatically.
 func (c *Conn) HandshakeContext(ctx context.Context) error {
@@ -1540,7 +1518,6 @@ func (c *Conn) handshakeContext(ctx context.Context) (ret error) {
 	} else if ctx.Done() != nil {
 		// Start the "interrupter" goroutine, if this context might be canceled.
 		// (The background context cannot).
-		//
 		// The interrupter goroutine waits for the input context to be done and
 		// closes the connection if this happens before the function returns.
 		done := make(chan struct{})
@@ -1627,7 +1604,7 @@ func (c *Conn) ConnectionState() ConnectionState {
 	return c.connectionStateLocked()
 }
 
-// var tlsunsafeekm = godebug.New("tlsunsafeekm") // [uTLS] unsupportted
+// var tlsunsafeekm = godebug.New("tlsunsafeekm") //  unsupportted
 
 func (c *Conn) connectionStateLocked() ConnectionState {
 	var state ConnectionState
@@ -1656,22 +1633,22 @@ func (c *Conn) connectionStateLocked() ConnectionState {
 		state.ekm = noEKMBecauseRenegotiation
 	} else if c.vers != VersionTLS13 && !c.extMasterSecret {
 		state.ekm = func(label string, context []byte, length int) ([]byte, error) {
-			// [uTLS SECTION START]
+
 			// Disabling unsupported godebug package
 			// if tlsunsafeekm.Value() == "1" {
 			// 	tlsunsafeekm.IncNonDefault()
 			// 	return c.ekm(label, context, length)
 			// }
-			// [uTLS SECTION END]
+
 			return noEKMBecauseNoEMS(label, context, length)
 		}
 	} else {
 		state.ekm = c.ekm
 	}
 	state.ECHAccepted = c.echAccepted
-	// [UTLS SECTION START]
-	c.utlsConnectionStateLocked(&state)
-	// [UTLS SECTION END]
+
+	c.tlsfpConnectionStateLocked(&state)
+
 	return state
 }
 

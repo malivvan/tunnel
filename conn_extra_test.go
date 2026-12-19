@@ -259,7 +259,7 @@ func TestWSPacketConnErrors(t *testing.T) {
 	}
 }
 
-func TestSecureConnMinLZCompression(t *testing.T) {
+func TestSecureConnBlockCompression(t *testing.T) {
 	var key [32]byte
 	key[0] = 0x5a
 	pc := &fakePacketConn{}
@@ -275,7 +275,7 @@ func TestSecureConnMinLZCompression(t *testing.T) {
 	}
 	writer := newSecureConn(pc, [32]byte{}, key, 1<<20, nil, nil)
 	reader := newSecureConn(pc, key, [32]byte{}, 1<<20, nil, nil)
-	payload := bytes.Repeat([]byte("minlz compression payload "), 64)
+	payload := bytes.Repeat([]byte("compress compression payload "), 64)
 	if _, err := writer.Write(payload); err != nil {
 		t.Fatal(err)
 	}
@@ -286,8 +286,8 @@ func TestSecureConnMinLZCompression(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plain) == 0 || plain[0] != payloadMinLZ {
-		t.Fatalf("expected minlz payload flag, got %v", plain[:min(1, len(plain))])
+	if len(plain) == 0 || plain[0] != payloadCompressed {
+		t.Fatalf("expected compress payload flag, got %v", plain[:min(1, len(plain))])
 	}
 	buf := make([]byte, len(payload))
 	if _, err := io.ReadFull(reader, buf); err != nil {
@@ -304,10 +304,10 @@ func TestSecureConnMinLZCompression(t *testing.T) {
 		t.Fatal("expected unknown flag error")
 	}
 
-	// Invalid minlz data is rejected.
-	bad = sealXChaCha20Poly1305(&key, xnonce(0), []byte{payloadMinLZ, 0xff, 0xff}, nil)
+	// Invalid compress data is rejected.
+	bad = sealXChaCha20Poly1305(&key, xnonce(0), []byte{payloadCompressed, 0xff, 0xff}, nil)
 	sc = newSecureConn(&fakePacketConn{packets: [][]byte{bad}}, key, key, 64, nil, nil)
 	if _, err := sc.Read(make([]byte, 4)); err == nil {
-		t.Fatal("expected minlz decode error")
+		t.Fatal("expected compress decode error")
 	}
 }

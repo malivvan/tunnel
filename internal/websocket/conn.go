@@ -28,18 +28,13 @@ const (
 
 // Conn represents a WebSocket connection.
 // All methods may be called concurrently except for Reader and Read.
-//
 // You must always read from the connection. Otherwise control
 // frames will not be handled. See Reader and CloseRead.
-//
 // Be sure to call Close on the connection when you
 // are finished with it to release associated resources.
-//
 // On any error from any method, the connection is closed
 // with an appropriate reason.
-//
 // This applies to context expirations as well unfortunately.
-// See https://github.com/nhooyr/websocket/issues/242#issuecomment-633182220
 type Conn struct {
 	noCopy noCopy
 
@@ -201,7 +196,6 @@ func swapTimeoutStop(p *atomic.Pointer[func() bool], newStop *func() bool) {
 // Ping must be called concurrently with Reader as it does
 // not read from the connection but instead waits for a Reader call
 // to read the pong.
-//
 // TCP Keepalives should suffice for most use cases.
 func (c *Conn) Ping(ctx context.Context) error {
 	p := c.pingCounter.Add(1)

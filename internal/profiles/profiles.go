@@ -60,7 +60,7 @@ var Chrome_150 = ClientProfile{
 					tls.CompressionNone,
 				},
 				Extensions: []tls.TLSExtension{
-					&tls.UtlsGREASEExtension{},
+					&tls.TLSGREASEExtension{},
 					&tls.KeyShareExtension{KeyShares: []tls.KeyShare{
 						{Group: tls.CurveID(tls.GREASE_PLACEHOLDER), Data: []byte{0}},
 						{Group: tls.X25519MLKEM768},
@@ -105,7 +105,7 @@ var Chrome_150 = ClientProfile{
 					&tls.SupportedPointsExtension{SupportedPoints: []byte{
 						tls.PointFormatUncompressed,
 					}},
-					tls.BoringGREASEECH(),
+					tls.GREASEECH(),
 					&tls.ALPNExtension{AlpnProtocols: []string{
 						"h2",
 						"http/1.1",
@@ -113,7 +113,7 @@ var Chrome_150 = ClientProfile{
 					&tls.PSKKeyExchangeModesExtension{Modes: []uint8{
 						tls.PskModeDHE,
 					}},
-					&tls.UtlsGREASEExtension{},
+					&tls.TLSGREASEExtension{},
 				},
 			}, nil
 		},
@@ -164,7 +164,7 @@ var Chrome_133 = ClientProfile{
 					tls.CompressionNone,
 				},
 				Extensions: []tls.TLSExtension{
-					&tls.UtlsGREASEExtension{},
+					&tls.TLSGREASEExtension{},
 					&tls.SessionTicketExtension{},
 					&tls.SignatureAlgorithmsExtension{SupportedSignatureAlgorithms: []tls.SignatureScheme{
 						tls.ECDSAWithP256AndSHA256,
@@ -200,7 +200,7 @@ var Chrome_133 = ClientProfile{
 						"http/1.1",
 					}},
 					&tls.SNIExtension{},
-					tls.BoringGREASEECH(),
+					tls.GREASEECH(),
 					&tls.SupportedCurvesExtension{Curves: []tls.CurveID{
 						tls.GREASE_PLACEHOLDER,
 						tls.X25519MLKEM768,
@@ -215,7 +215,7 @@ var Chrome_133 = ClientProfile{
 					&tls.RenegotiationInfoExtension{
 						Renegotiation: tls.RenegotiateOnceAsClient,
 					},
-					&tls.UtlsGREASEExtension{},
+					&tls.TLSGREASEExtension{},
 				},
 			}, nil
 		},
@@ -411,7 +411,7 @@ var Safari_IOS_18_0 = ClientProfile{
 					tls.CompressionNone,
 				},
 				Extensions: []tls.TLSExtension{
-					&tls.UtlsGREASEExtension{},
+					&tls.TLSGREASEExtension{},
 					&tls.SNIExtension{},
 					&tls.ExtendedMasterSecretExtension{},
 					&tls.RenegotiationInfoExtension{Renegotiation: tls.RenegotiateOnceAsClient},
@@ -455,8 +455,8 @@ var Safari_IOS_18_0 = ClientProfile{
 						tls.VersionTLS11,
 						tls.VersionTLS10,
 					}},
-					&tls.UtlsGREASEExtension{},
-					&tls.UtlsPaddingExtension{GetPaddingLen: tls.BoringPaddingStyle},
+					&tls.TLSGREASEExtension{},
+					&tls.TLSPaddingExtension{GetPaddingLen: tls.DefaultPaddingStyle},
 				},
 			}, nil
 		},

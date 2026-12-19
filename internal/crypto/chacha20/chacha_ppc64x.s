@@ -1,22 +1,8 @@
-// Copyright 2019 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
-// Based on CRYPTOGAMS code with the following comment:
 // # ====================================================================
-// # Written by Andy Polyakov <appro@openssl.org> for the OpenSSL
-// # project. The module is, however, dual licensed under OpenSSL and
-// # CRYPTOGAMS licenses depending on where you obtain it. For further
-// # details see http://www.openssl.org/~appro/cryptogams/.
 // # ====================================================================
 
-// Code for the perl script that generates the ppc64 assembler
-// can be found in the cryptogams repository at the link below. It is based on
-// the original from openssl.
 
-// https://github.com/dot-asm/cryptogams/commit/a60f5b50ed908e91
 
-// The differences in this and the original implementation are
 // due to the calling conventions and initialization of constants.
 
 //go:build gc && !purego && (ppc64 || ppc64le)

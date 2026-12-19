@@ -1,7 +1,3 @@
-// Copyright 2024 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -12,16 +8,15 @@ import (
 // Defaults are collected in this file to allow distributions to more easily patch
 // them to apply local policies.
 
-// var tlsmlkem = godebug.New("tlsmlkem") [uTLS]
+// var tlsmlkem = godebug.New("tlsmlkem")
 
 // defaultCurvePreferences is the default set of supported key exchanges, as
 // well as the preference order.
 func defaultCurvePreferences() []CurveID {
-	// [uTLS section begins]
+
 	// if tlsmlkem.Value() == "0" {
 	// 	return []CurveID{X25519, CurveP256, CurveP384, CurveP521}
 	// }
-	// [uTLS section ends]
 
 	return []CurveID{X25519MLKEM768, X25519, CurveP256, CurveP384, CurveP521}
 }
@@ -45,33 +40,28 @@ var defaultSupportedSignatureAlgorithms = []SignatureScheme{
 	ECDSAWithSHA1,
 }
 
-// [uTLS section begins]
 // var tlsrsakex = godebug.New("tlsrsakex")
 // var tls3des = godebug.New("tls3des")
-// [uTLS section ends]
 
 func defaultCipherSuites() []uint16 {
 	suites := slices.Clone(cipherSuitesPreferenceOrder)
 	return slices.DeleteFunc(suites, func(c uint16) bool {
 		return disabledCipherSuites[c] ||
-			// [uTLS section begins]
+
 			// tlsrsakex.Value() != "1" && rsaKexCiphers[c] ||
 			// tls3des.Value() != "1" && tdesCiphers[c]
 			rsaKexCiphers[c] ||
 			tdesCiphers[c]
-		// [uTLS section ends]
+
 	})
 }
 
 // defaultCipherSuitesTLS13 is also the preference order, since there are no
 // disabled by default TLS 1.3 cipher suites. The same AES vs ChaCha20 logic as
 // cipherSuitesPreferenceOrder applies.
-//
 // defaultCipherSuitesTLS13 should be an internal detail,
 // but widely used packages access it using linkname.
-//
 // Do not remove or change the type signature.
-// See go.dev/issue/67401.
 //
 //go:linkname defaultCipherSuitesTLS13
 var defaultCipherSuitesTLS13 = []uint16{
@@ -82,9 +72,7 @@ var defaultCipherSuitesTLS13 = []uint16{
 
 // defaultCipherSuitesTLS13NoAES should be an internal detail,
 // but widely used packages access it using linkname.
-//
 // Do not remove or change the type signature.
-// See go.dev/issue/67401.
 //
 //go:linkname defaultCipherSuitesTLS13NoAES
 var defaultCipherSuitesTLS13NoAES = []uint16{
@@ -93,9 +81,7 @@ var defaultCipherSuitesTLS13NoAES = []uint16{
 	TLS_AES_256_GCM_SHA384,
 }
 
-// The FIPS-only policies below match BoringSSL's
 // ssl_compliance_policy_fips_202205, which is based on NIST SP 800-52r2.
-// https://cs.opensource.google/boringssl/boringssl/+/master:ssl/ssl_lib.cc;l=3289;drc=ea7a88fa
 
 var defaultSupportedVersionsFIPS = []uint16{
 	VersionTLS12,

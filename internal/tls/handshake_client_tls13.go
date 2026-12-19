@@ -1,7 +1,3 @@
-// Copyright 2018 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -44,7 +40,7 @@ type clientHandshakeStateTLS13 struct {
 
 	echContext *echClientContext
 
-	uconn *UConn // [uTLS]
+	uconn *UConn
 }
 
 // handshake requires hs.c, hs.hello, hs.serverHello, hs.keyShareKeys, and,
@@ -76,8 +72,8 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
 
 	if hs.echContext != nil {
 		hs.echContext.innerTranscript = hs.suite.hash.New()
-		// [uTLS SECTION BEGIN]
-		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByUtls {
+
+		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByTLS {
 			if err := hs.uconn.echTranscriptMsg(hs.hello, hs.echContext); err != nil {
 				return err
 			}
@@ -86,7 +82,7 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
 				return err
 			}
 		}
-		// [uTLS SECTION END]
+
 	}
 
 	if bytes.Equal(hs.serverHello.random, helloRetryRequestRandom) {
@@ -152,11 +148,11 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
 	if err := hs.readServerFinished(); err != nil {
 		return err
 	}
-	// [UTLS SECTION START]
+
 	if err := hs.serverFinishedReceived(); err != nil {
 		return err
 	}
-	// [UTLS SECTION END]
+
 	if err := hs.sendClientCertificate(); err != nil {
 		return err
 	}
@@ -339,7 +335,6 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 		// Note: we don't support selecting X25519MLKEM768 in a HRR, because it
 		// is currently first in preference order, so if it's enabled we'll
 		// always send a key share for it.
-		//
 		// This will have to change once we support multiple hybrid KEMs.
 		if _, ok := curveForCurveID(curveID); !ok {
 			c.sendAlert(alertInternalError)
@@ -381,17 +376,16 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 		}
 	}
 
-	// [uTLS SECTION BEGINS]
 	// internal/tls code above this point had changed internal/tls structures in accordance with HRR, and is about
 	// to call default marshaller.
-	// Instead, we fill uTLS-specific structs and call uTLS marshaller.
+	// Instead, we fill TLS-specific structs and call TLS marshaller.
 	// Only ExtensionCookie, ExtensionPreSharedKey, ExtensionKeyShare, ExtensionEarlyData, ExtensionSupportedVersions,
-	// and utlsExtensionPadding are supposed to change
+	// and tlsfpExtensionPadding are supposed to change
 	if hs.uconn != nil {
 		if hs.uconn.ClientHelloID.Str() != HelloGolang.Str() {
 			if len(hs.hello.pskIdentities) > 0 {
 				// TODO: wait for someone who cares about PSK to implement
-				return errors.New("uTLS does not support reprocessing of PSK key triggered by HelloRetryRequest")
+				return errors.New("TLS does not support reprocessing of PSK key triggered by HelloRetryRequest")
 			}
 
 			keyShareExtFound := false
@@ -403,7 +397,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 				}
 			}
 			if !keyShareExtFound {
-				return errors.New("uTLS: received HelloRetryRequest, but keyshare not found among client's " +
+				return errors.New("TLS: received HelloRetryRequest, but keyshare not found among client's " +
 					"uconn.Extensions")
 			}
 
@@ -441,7 +435,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 			hs.hello.original = hs.uconn.HandshakeState.Hello.Raw
 		}
 	}
-	// [uTLS SECTION ENDS]
+
 	if hello.earlyData {
 		hello.earlyData = false
 		c.quicRejectedEarlyData()
@@ -454,7 +448,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 		// extension which may have changed is keyShares.
 		hs.hello.keyShares = hello.keyShares
 		hs.echContext.innerHello = hello
-		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByUtls {
+		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByTLS {
 			if err := hs.uconn.computeAndUpdateOuterECHExtension(hs.echContext.innerHello, hs.echContext, false); err != nil {
 				return err
 			}
@@ -563,7 +557,6 @@ func (hs *clientHandshakeStateTLS13) processServerHello() error {
 	return nil
 }
 
-// [uTLS] SECTION BEGIN
 func getSharedKey(peerData []byte, key *ecdh.PrivateKey) ([]byte, error) {
 	peerKey, err := key.Curve().NewPublicKey(peerData)
 	if err != nil {
@@ -577,8 +570,6 @@ func getSharedKey(peerData []byte, key *ecdh.PrivateKey) ([]byte, error) {
 	return sharedKey, nil
 }
 
-// [uTLS] SECTION END
-
 func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 	c := hs.c
 
@@ -590,7 +581,6 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 		}
 		ecdhePeerData = hs.serverHello.serverShare.data[mlkem.CiphertextSize768:]
 	}
-	// [uTLS] SECTION BEGIN
 	if hs.serverHello.serverShare.group == X25519Kyber768Draft00 {
 		if len(ecdhePeerData) != x25519PublicKeySize+mlkem.CiphertextSize768 {
 			c.sendAlert(alertIllegalParameter)
@@ -620,7 +610,6 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 	sharedKey, err := getSharedKey(ecdhePeerData, clientKey)
 	// [FIX END]
 
-	// [uTLS] SECTION END
 	if err != nil {
 		c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: invalid server key share")
@@ -629,14 +618,12 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 		if hs.keyShareKeys.mlkem == nil {
 			return c.sendAlert(alertInternalError)
 		}
-		// [uTLS] SECTION BEGIN
-		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByUtls {
+		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByTLS {
 			if sharedKey, err = getSharedKey(ecdhePeerData, hs.keyShareKeys.mlkemEcdhe); err != nil {
 				c.sendAlert(alertIllegalParameter)
 				return errors.New("tls: invalid server key share")
 			}
 		}
-		// [uTLS] SECTION END
 		ciphertext := hs.serverHello.serverShare.data[:mlkem.CiphertextSize768]
 		mlkemShared, err := hs.keyShareKeys.mlkem.Decapsulate(ciphertext)
 		if err != nil {
@@ -645,12 +632,11 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 		}
 		sharedKey = append(mlkemShared, sharedKey...)
 	}
-	// [uTLS] SECTION BEGIN
 	if hs.serverHello.serverShare.group == X25519Kyber768Draft00 {
 		if hs.keyShareKeys.mlkem == nil {
 			return c.sendAlert(alertInternalError)
 		}
-		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByUtls {
+		if hs.uconn != nil && hs.uconn.clientHelloBuildStatus == BuildByTLS {
 			if sharedKey, err = getSharedKey(ecdhePeerData, hs.keyShareKeys.mlkemEcdhe); err != nil {
 				c.sendAlert(alertIllegalParameter)
 				return errors.New("tls: invalid server key share")
@@ -664,7 +650,6 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
 		}
 		sharedKey = append(sharedKey, kyberShared...)
 	}
-	// [uTLS] SECTION END
 	c.curveID = hs.serverHello.serverShare.group
 
 	earlySecret := hs.earlySecret
@@ -727,15 +712,13 @@ func (hs *clientHandshakeStateTLS13) readServerParameters() error {
 	}
 	c.clientProtocol = encryptedExtensions.alpnProtocol
 
-	// [UTLS SECTION STARTS]
 	if hs.uconn != nil {
-		err = hs.utlsReadServerParameters(encryptedExtensions)
+		err = hs.tlsfpReadServerParameters(encryptedExtensions)
 		if err != nil {
 			c.sendAlert(alertUnsupportedExtension)
 			return err
 		}
 	}
-	// [UTLS SECTION ENDS]
 
 	if c.quic != nil {
 		if encryptedExtensions.quicTransportParameters == nil {
@@ -798,10 +781,9 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
 		return nil
 	}
 
-	// [UTLS SECTION BEGINS]
 	// msg, err := c.readHandshake(hs.transcript)
 	msg, err := c.readHandshake(nil) // hold writing to transcript until we know it is not compressed cert
-	// [UTLS SECTION ENDS]
+
 	if err != nil {
 		return err
 	}
@@ -809,19 +791,18 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
 	certReq, ok := msg.(*certificateRequestMsgTLS13)
 	if ok {
 		hs.certReq = certReq
-		transcriptMsg(certReq, hs.transcript) // [UTLS] if it is certReq (not compressedCert), write to transcript
+		transcriptMsg(certReq, hs.transcript) //  if it is certReq (not compressedCert), write to transcript
 
 		// msg, err = c.readHandshake(hs.transcript)
-		msg, err = c.readHandshake(nil) // [UTLS] we don't write to transcript until make sure it is not compressed cert
+		msg, err = c.readHandshake(nil) //  we don't write to transcript until make sure it is not compressed cert
 		if err != nil {
 			return err
 		}
 	}
 
-	// [UTLS SECTION BEGINS]
 	var skipWritingCertToTranscript bool = false
 	if hs.uconn != nil {
-		processedMsg, err := hs.utlsReadServerCertificate(msg)
+		processedMsg, err := hs.tlsfpReadServerCertificate(msg)
 		if err != nil {
 			return err
 		}
@@ -830,7 +811,6 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
 			msg = processedMsg // msg is now a processed-by-extension certificateMsg
 		}
 	}
-	// [UTLS SECTION ENDS]
 
 	certMsg, ok := msg.(*certificateMsgTLS13)
 	if !ok {
@@ -841,13 +821,12 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
 		c.sendAlert(alertDecodeError)
 		return errors.New("tls: received empty certificates message")
 	}
-	// [UTLS SECTION BEGINS]
+
 	if !skipWritingCertToTranscript { // write to transcript only if it is not compressedCert (i.e. if not processed by extension)
 		if err = transcriptMsg(certMsg, hs.transcript); err != nil {
 			return err
 		}
 	}
-	// [UTLS SECTION ENDS]
 
 	c.scts = certMsg.certificate.SignedCertificateTimestamps
 	c.ocspResponse = certMsg.certificate.OCSPStaple

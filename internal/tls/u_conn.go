@@ -1,7 +1,3 @@
-// Copyright 2017 Google Inc. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -23,7 +19,7 @@ import (
 type ClientHelloBuildStatus int
 
 const NotBuilt ClientHelloBuildStatus = 0
-const BuildByUtls ClientHelloBuildStatus = 1
+const BuildByTLS ClientHelloBuildStatus = 1
 const BuildByGoTLS ClientHelloBuildStatus = 2
 
 type UConn struct {
@@ -46,8 +42,7 @@ type UConn struct {
 	WithDisableHttp3            bool
 
 	// skipResumptionOnNilExtension is copied from `Config.PreferSkipResumptionOnNilExtension`.
-	//
-	// By default, if ClientHelloSpec is predefined or utls-generated (as opposed to HelloCustom), this flag will be updated to true.
+	// By default, if ClientHelloSpec is predefined or generated (as opposed to HelloCustom), this flag will be updated to true.
 	skipResumptionOnNilExtension bool
 
 	// ech extension is a shortcut to the ECH extension in the Extensions slice if there is one.
@@ -57,7 +52,7 @@ type UConn struct {
 	echCtx *echClientContext
 }
 
-// UClient returns a new uTLS client, with behavior depending on clientHelloID.
+// UClient returns a new TLS client, with behavior depending on clientHelloID.
 // Config CAN be nil, but make sure to eventually specify ServerName.
 func UClient(conn net.Conn, config *Config, clientHelloID ClientHelloID, withRandomTLSExtensionOrder bool, withForceHttp1 bool, withDisableHttp3 bool) *UConn {
 	if config == nil {
@@ -69,7 +64,7 @@ func UClient(conn net.Conn, config *Config, clientHelloID ClientHelloID, withRan
 	uconn.HandshakeState.uconn = &uconn
 	uconn.handshakeFn = uconn.clientHandshake
 	uconn.sessionController = newSessionController(&uconn)
-	uconn.utls.sessionController = uconn.sessionController
+	uconn.tlsfp.sessionController = uconn.sessionController
 	uconn.skipResumptionOnNilExtension = config.PreferSkipResumptionOnNilExtension || clientHelloID.Str() != HelloCustom.Str()
 	return &uconn
 }
@@ -86,7 +81,7 @@ func UClient(conn net.Conn, config *Config, clientHelloID ClientHelloID, withRan
 //	[each call] apply uconn.Extensions config to internal internal/tls structures
 //	[each call] marshal ClientHello.
 //
-// BuildHandshakeState is automatically called before uTLS performs handshake,
+// BuildHandshakeState is automatically called before TLS performs handshake,
 // and should only be called explicitly to inspect/change fields of
 // default/mimicked ClientHello.
 // With the excpetion of session ticket and psk extensions, which cannot be changed
@@ -98,7 +93,7 @@ func (uconn *UConn) BuildHandshakeState() error {
 // BuildHandshakeStateWithoutSession is the same as BuildHandshakeState, but does not
 // set the session. This is only useful when you want to inspect the ClientHello before
 // setting the session manually through SetSessionTicketExtension or SetPSKExtension.
-// BuildHandshakeState is automatically called before uTLS performs handshake.
+// BuildHandshakeState is automatically called before TLS performs handshake.
 func (uconn *UConn) BuildHandshakeStateWithoutSession() error {
 	return uconn.buildHandshakeState(false)
 }
@@ -108,7 +103,7 @@ func (uconn *UConn) buildHandshakeState(loadSession bool) error {
 		if uconn.clientHelloBuildStatus == BuildByGoTLS {
 			return nil
 		}
-		uAssert(uconn.clientHelloBuildStatus == NotBuilt, "BuildHandshakeState failed: invalid call, client hello has already been built by utls")
+		uAssert(uconn.clientHelloBuildStatus == NotBuilt, "BuildHandshakeState failed: invalid call, client hello has already been built")
 
 		// use default Golang ClientHello.
 		hello, keySharePrivate, ech, err := uconn.makeClientHello()
@@ -122,7 +117,7 @@ func (uconn *UConn) buildHandshakeState(loadSession bool) error {
 		uconn.echCtx = ech
 		uconn.clientHelloBuildStatus = BuildByGoTLS
 	} else {
-		uAssert(uconn.clientHelloBuildStatus == BuildByUtls || uconn.clientHelloBuildStatus == NotBuilt, "BuildHandshakeState failed: invalid call, client hello has already been built by go-tls")
+		uAssert(uconn.clientHelloBuildStatus == BuildByTLS || uconn.clientHelloBuildStatus == NotBuilt, "BuildHandshakeState failed: invalid call, client hello has already been built by go-tls")
 		if uconn.clientHelloBuildStatus == NotBuilt {
 			err := uconn.applyPresetByID(uconn.ClientHelloID)
 			if err != nil {
@@ -153,7 +148,7 @@ func (uconn *UConn) buildHandshakeState(loadSession bool) error {
 		if loadSession {
 			uconn.uApplyPatch()
 			uconn.sessionController.finalCheck()
-			uconn.clientHelloBuildStatus = BuildByUtls
+			uconn.clientHelloBuildStatus = BuildByTLS
 		}
 
 	}
@@ -172,7 +167,7 @@ func (uconn *UConn) uLoadSession() error {
 		uconn.sessionController.setPskToUConn()
 	case shouldLoad:
 		hello := uconn.HandshakeState.Hello.getPrivatePtr()
-		uconn.sessionController.utlsAboutToLoadSession()
+		uconn.sessionController.tlsfpAboutToLoadSession()
 		session, earlySecret, binderKey, err := uconn.loadSession(hello)
 		if session == nil || err != nil {
 			return err
@@ -206,7 +201,6 @@ func (uconn *UConn) DidTls12Resume() bool {
 // If session is nil, the body of session ticket extension will be unset,
 // but the extension itself still MAY be present for mimicking purposes.
 // Session tickets to be reused - use same cache on following connections.
-//
 // Deprecated: This method is deprecated in favor of SetSessionTicketExtension,
 // as it only handles session override of TLS 1.2
 func (uconn *UConn) SetSessionState(session *ClientSessionState) error {
@@ -301,7 +295,6 @@ func (c *UConn) Handshake() error {
 
 // HandshakeContext runs the client or server handshake
 // protocol if it has not yet been run.
-//
 // The provided Context must be non-nil. If the context is canceled before
 // the handshake is complete, the handshake is interrupted and an error is returned.
 // Once the handshake has completed, cancellation of the context will not affect the
@@ -328,7 +321,6 @@ func (c *UConn) handshakeContext(ctx context.Context) (ret error) {
 
 	// Start the "interrupter" goroutine, if this context might be canceled.
 	// (The background context cannot).
-	//
 	// The interrupter goroutine waits for the input context to be done and
 	// closes the connection if this happens before the function returns.
 	if c.quic != nil {
@@ -369,14 +361,13 @@ func (c *UConn) handshakeContext(ctx context.Context) (ret error) {
 	c.in.Lock()
 	defer c.in.Unlock()
 
-	// [uTLS section begins]
 	if c.isClient {
 		err := c.BuildHandshakeState()
 		if err != nil {
 			return err
 		}
 	}
-	// [uTLS section ends]
+
 	c.handshakeErr = c.handshakeFn(handshakeCtx)
 	if c.handshakeErr == nil {
 		c.handshakes++
@@ -420,7 +411,7 @@ func (c *UConn) handshakeContext(ctx context.Context) (ret error) {
 	return c.handshakeErr
 }
 
-// Copy-pasted from tls.Conn in its entirety. But c.Handshake() is now utls' one, not tls.
+// Mirrors tls.Conn while using the fingerprint-aware handshake.
 // Write writes data to the connection.
 func (c *UConn) Write(b []byte) (int, error) {
 	// interlock with Close below
@@ -458,10 +449,6 @@ func (c *UConn) Write(b []byte) (int, error) {
 	// attack when using block mode ciphers due to predictable IVs.
 	// This can be prevented by splitting each Application Data
 	// record into two records, effectively randomizing the IV.
-	//
-	// https://www.openssl.org/~bodo/tls-cbc.txt
-	// https://bugzilla.mozilla.org/show_bug.cgi?id=665814
-	// https://www.imperialviolet.org/2012/01/15/beastfollowup.html
 
 	var m int
 	if len(b) > 1 && c.vers <= VersionTLS10 {
@@ -503,7 +490,6 @@ func (uconn *UConn) extensionsList() []uint16 {
 
 func (uconn *UConn) computeAndUpdateOuterECHExtension(inner *clientHelloMsg, ech *echClientContext, useKey bool) error {
 	// This function is mostly copied from
-	// https://github.com/refraction-networking/utls/blob/e430876b1d82fdf582efc57f3992d448e7ab3d8a/ech.go#L408
 	var encapKey []byte
 	if useKey {
 		encapKey = ech.encapsulatedKey
@@ -600,9 +586,9 @@ func (uconn *UConn) MarshalClientHelloNoECH() error {
 		1 + len(hello.CompressionMethods)
 
 	extensionsLen := 0
-	var paddingExt *UtlsPaddingExtension // reference to padding extension, if present
+	var paddingExt *TLSPaddingExtension // reference to padding extension, if present
 	for _, ext := range uconn.Extensions {
-		if pe, ok := ext.(*UtlsPaddingExtension); !ok {
+		if pe, ok := ext.(*TLSPaddingExtension); !ok {
 			// If not padding - just add length of extension to total length
 			extensionsLen += ext.Len()
 		} else {
@@ -664,7 +650,7 @@ func (uconn *UConn) MarshalClientHelloNoECH() error {
 	}
 
 	if helloBuffer.Len() != 4+helloLen {
-		return errors.New("utls: unexpected ClientHello length. Expected: " + strconv.Itoa(4+helloLen) +
+		return errors.New("tlsfp: unexpected ClientHello length. Expected: " + strconv.Itoa(4+helloLen) +
 			". Got: " + strconv.Itoa(helloBuffer.Len()))
 	}
 
@@ -736,11 +722,11 @@ func (uconn *UConn) SetTLSVers(minTLSVers, maxTLSVers uint16, specExtensions []T
 	}
 
 	if minTLSVers < VersionTLS10 || minTLSVers > VersionTLS13 {
-		return fmt.Errorf("uTLS does not support 0x%X as min version", minTLSVers)
+		return fmt.Errorf("TLS does not support 0x%X as min version", minTLSVers)
 	}
 
 	if maxTLSVers < VersionTLS10 || maxTLSVers > VersionTLS13 {
-		return fmt.Errorf("uTLS does not support 0x%X as max version", maxTLSVers)
+		return fmt.Errorf("TLS does not support 0x%X as max version", maxTLSVers)
 	}
 
 	uconn.HandshakeState.Hello.SupportedVersions = makeSupportedVersions(minTLSVers, maxTLSVers)
@@ -821,15 +807,15 @@ func makeSupportedVersions(minVers, maxVers uint16) []uint16 {
 }
 
 // Extending (*Conn).readHandshake() to support more customized handshake messages.
-func (c *Conn) utlsHandshakeMessageType(msgType byte) (handshakeMessage, error) {
+func (c *Conn) tlsfpHandshakeMessageType(msgType byte) (handshakeMessage, error) {
 	switch msgType {
-	case utlsTypeCompressedCertificate:
-		return new(utlsCompressedCertificateMsg), nil
-	case utlsTypeEncryptedExtensions:
+	case tlsfpTypeCompressedCertificate:
+		return new(tlsfpCompressedCertificateMsg), nil
+	case tlsfpTypeEncryptedExtensions:
 		if c.isClient {
 			return new(encryptedExtensionsMsg), nil
 		} else {
-			return new(utlsClientEncryptedExtensionsMsg), nil
+			return new(tlsfpClientEncryptedExtensionsMsg), nil
 		}
 	default:
 		return nil, c.in.setErrorLocked(c.sendAlert(alertUnexpectedMessage))
@@ -837,11 +823,11 @@ func (c *Conn) utlsHandshakeMessageType(msgType byte) (handshakeMessage, error) 
 }
 
 // Extending (*Conn).connectionStateLocked()
-func (c *Conn) utlsConnectionStateLocked(state *ConnectionState) {
-	state.PeerApplicationSettings = c.utls.peerApplicationSettings
+func (c *Conn) tlsfpConnectionStateLocked(state *ConnectionState) {
+	state.PeerApplicationSettings = c.tlsfp.peerApplicationSettings
 }
 
-type utlsConnExtraFields struct {
+type tlsfpConnExtraFields struct {
 	// Application Settings (ALPS)
 	peerApplicationSettings      []byte
 	localApplicationSettings     []byte
@@ -851,7 +837,6 @@ type utlsConnExtraFields struct {
 }
 
 // Read reads data from the connection.
-//
 // As Read calls [Conn.Handshake], in order to prevent indefinite blocking a deadline
 // must be set for both Read and [Conn.Write] before Read is called when the handshake
 // has not yet completed. See [Conn.SetDeadline], [Conn.SetReadDeadline], and
@@ -888,7 +873,6 @@ func (c *UConn) Read(b []byte) (int, error) {
 	// where the HTTP response reading goroutine would otherwise not observe
 	// the EOF until its next read, by which time a client goroutine might
 	// have already tried to reuse the HTTP connection for a new request.
-	// See https://golang.org/cl/76400046 and https://golang.org/issue/3514
 	if n != 0 && c.input.Len() == 0 && c.rawInput.Len() > 0 &&
 		recordType(c.rawInput.Bytes()[0]) == recordTypeAlert {
 		if err := c.readRecord(); err != nil {
@@ -939,11 +923,10 @@ func (c *UConn) handleRenegotiation() error {
 
 	c.isHandshakeComplete.Store(false)
 
-	// [uTLS section begins]
 	if err = c.BuildHandshakeState(); err != nil {
 		return err
 	}
-	// [uTLS section ends]
+
 	if c.handshakeErr = c.clientHandshake(context.Background()); c.handshakeErr == nil {
 		c.handshakes++
 	}

@@ -1,7 +1,3 @@
-// Copyright 2022 uTLS Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -12,7 +8,7 @@ import (
 // Alternate certificate message formats (https://datatracker.ietf.org/doc/html/rfc7250) are not
 // supported.
 // https://datatracker.ietf.org/doc/html/rfc8879
-type utlsCompressedCertificateMsg struct {
+type tlsfpCompressedCertificateMsg struct {
 	raw []byte
 
 	algorithm                    uint16
@@ -20,13 +16,13 @@ type utlsCompressedCertificateMsg struct {
 	compressedCertificateMessage []byte
 }
 
-func (m *utlsCompressedCertificateMsg) marshal() ([]byte, error) {
+func (m *tlsfpCompressedCertificateMsg) marshal() ([]byte, error) {
 	if m.raw != nil {
 		return m.raw, nil
 	}
 
 	var b cryptobyte.Builder
-	b.AddUint8(utlsTypeCompressedCertificate)
+	b.AddUint8(tlsfpTypeCompressedCertificate)
 	b.AddUint24LengthPrefixed(func(b *cryptobyte.Builder) {
 		b.AddUint16(m.algorithm)
 		b.AddUint24(m.uncompressedLength)
@@ -40,8 +36,8 @@ func (m *utlsCompressedCertificateMsg) marshal() ([]byte, error) {
 	return m.raw, err
 }
 
-func (m *utlsCompressedCertificateMsg) unmarshal(data []byte) bool {
-	*m = utlsCompressedCertificateMsg{raw: data}
+func (m *tlsfpCompressedCertificateMsg) unmarshal(data []byte) bool {
+	*m = tlsfpCompressedCertificateMsg{raw: data}
 	s := cryptobyte.String(data)
 
 	if !s.Skip(4) || // message type and uint24 length field
@@ -53,31 +49,31 @@ func (m *utlsCompressedCertificateMsg) unmarshal(data []byte) bool {
 	return true
 }
 
-type utlsEncryptedExtensionsMsgExtraFields struct {
+type tlsfpEncryptedExtensionsMsgExtraFields struct {
 	applicationSettings          []byte
 	applicationSettingsCodepoint uint16
 	customExtension              []byte
 }
 
-func (m *encryptedExtensionsMsg) utlsUnmarshal(extension uint16, extData cryptobyte.String) bool {
+func (m *encryptedExtensionsMsg) tlsfpUnmarshal(extension uint16, extData cryptobyte.String) bool {
 	switch extension {
-	case utlsExtensionApplicationSettings:
+	case tlsfpExtensionApplicationSettings:
 		fallthrough
-	case utlsExtensionApplicationSettingsNew:
-		m.utls.applicationSettingsCodepoint = extension
-		m.utls.applicationSettings = []byte(extData)
+	case tlsfpExtensionApplicationSettingsNew:
+		m.tlsfp.applicationSettingsCodepoint = extension
+		m.tlsfp.applicationSettings = []byte(extData)
 	}
 	return true // success/unknown extension
 }
 
-type utlsClientEncryptedExtensionsMsg struct {
+type tlsfpClientEncryptedExtensionsMsg struct {
 	raw                          []byte
 	applicationSettings          []byte
 	applicationSettingsCodepoint uint16
 	customExtension              []byte
 }
 
-func (m *utlsClientEncryptedExtensionsMsg) marshal() (x []byte, err error) {
+func (m *tlsfpClientEncryptedExtensionsMsg) marshal() (x []byte, err error) {
 	if m.raw != nil {
 		return m.raw, nil
 	}
@@ -105,8 +101,8 @@ func (m *utlsClientEncryptedExtensionsMsg) marshal() (x []byte, err error) {
 	return m.raw, err
 }
 
-func (m *utlsClientEncryptedExtensionsMsg) unmarshal(data []byte) bool {
-	*m = utlsClientEncryptedExtensionsMsg{raw: data}
+func (m *tlsfpClientEncryptedExtensionsMsg) unmarshal(data []byte) bool {
+	*m = tlsfpClientEncryptedExtensionsMsg{raw: data}
 	s := cryptobyte.String(data)
 
 	var extensions cryptobyte.String
@@ -124,9 +120,9 @@ func (m *utlsClientEncryptedExtensionsMsg) unmarshal(data []byte) bool {
 		}
 
 		switch extension {
-		case utlsExtensionApplicationSettings:
+		case tlsfpExtensionApplicationSettings:
 			fallthrough
-		case utlsExtensionApplicationSettingsNew:
+		case tlsfpExtensionApplicationSettingsNew:
 			m.applicationSettingsCodepoint = extension
 			m.applicationSettings = []byte(extData)
 		default:

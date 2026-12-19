@@ -1,12 +1,7 @@
-// Copyright 2019 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 //go:build gc && !purego && (ppc64 || ppc64le)
 
 #include "textflag.h"
 
-// This was ported from the amd64 implementation.
 
 #ifdef GOARCH_ppc64le
 #define LE_MOVD MOVD

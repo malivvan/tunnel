@@ -17,18 +17,13 @@ import (
 
 // Reader reads from the connection until there is a WebSocket
 // data message to be read. It will handle ping, pong and close frames as appropriate.
-//
 // It returns the type of the message and an io.Reader to read it.
 // The passed context will also bound the reader.
 // Ensure you read to EOF otherwise the connection will hang.
-//
 // Call CloseRead if you do not expect any data messages from the peer.
-//
 // Only one Reader may be open at a time.
-//
 // If you need a separate timeout on the Reader call and the Read itself,
 // use time.AfterFunc to cancel the context passed in.
-// See https://github.com/nhooyr/websocket/issues/87#issue-451703332
 // Most users should not need this.
 func (c *Conn) Reader(ctx context.Context) (MessageType, io.Reader, error) {
 	return c.reader(ctx)
@@ -48,16 +43,12 @@ func (c *Conn) Read(ctx context.Context) (MessageType, []byte, error) {
 
 // CloseRead starts a goroutine to read from the connection until it is closed
 // or a data message is received.
-//
 // Once CloseRead is called you cannot read any messages from the connection.
 // The returned context will be cancelled when the connection is closed.
-//
 // If a data message is received, the connection will be closed with StatusPolicyViolation.
-//
 // Call CloseRead when you do not expect to read any more messages.
 // Since it actively reads from the connection, it will ensure that ping, pong and close
 // frames are responded to. This means c.Ping and c.Close will still work as expected.
-//
 // This function is idempotent.
 func (c *Conn) CloseRead(ctx context.Context) context.Context {
 	c.closeReadMu.Lock()
@@ -85,12 +76,9 @@ func (c *Conn) CloseRead(ctx context.Context) context.Context {
 
 // SetReadLimit sets the max number of bytes to read for a single message.
 // It applies to the Reader and Read methods.
-//
 // By default, the connection has a message read limit of 32768 bytes.
-//
 // When the limit is hit, reads return an error wrapping ErrMessageTooBig and
 // the connection is closed with StatusMessageTooBig.
-//
 // Set to -1 to disable.
 func (c *Conn) SetReadLimit(n int64) {
 	if n >= 0 {

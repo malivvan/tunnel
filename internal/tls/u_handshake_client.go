@@ -1,7 +1,3 @@
-// Copyright 2022 uTLS Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -14,9 +10,9 @@ import (
 	"github.com/malivvan/tunnel/internal/tls/internal/tls13"
 )
 
-// utlsReadServerCertificate performs no post-processing; certificate
+// readServerCertificate performs no post-processing; certificate
 // compression is not supported.
-func (hs *clientHandshakeStateTLS13) utlsReadServerCertificate(msg any) (processedMsg any, err error) {
+func (hs *clientHandshakeStateTLS13) tlsfpReadServerCertificate(msg any) (processedMsg any, err error) {
 	return nil, nil
 }
 
@@ -31,10 +27,10 @@ func (hs *clientHandshakeStateTLS13) serverFinishedReceived() error {
 
 func (hs *clientHandshakeStateTLS13) sendClientEncryptedExtensions() error {
 	c := hs.c
-	clientEncryptedExtensions := new(utlsClientEncryptedExtensionsMsg)
-	if c.utls.applicationSettingsCodepoint != 0 {
-		clientEncryptedExtensions.applicationSettingsCodepoint = c.utls.applicationSettingsCodepoint
-		clientEncryptedExtensions.applicationSettings = c.utls.localApplicationSettings
+	clientEncryptedExtensions := new(tlsfpClientEncryptedExtensionsMsg)
+	if c.tlsfp.applicationSettingsCodepoint != 0 {
+		clientEncryptedExtensions.applicationSettingsCodepoint = c.tlsfp.applicationSettingsCodepoint
+		clientEncryptedExtensions.applicationSettings = c.tlsfp.localApplicationSettings
 		if _, err := c.writeHandshakeRecord(clientEncryptedExtensions, hs.transcript); err != nil {
 			return err
 		}
@@ -43,11 +39,11 @@ func (hs *clientHandshakeStateTLS13) sendClientEncryptedExtensions() error {
 	return nil
 }
 
-func (hs *clientHandshakeStateTLS13) utlsReadServerParameters(encryptedExtensions *encryptedExtensionsMsg) error {
-	hs.c.utls.peerApplicationSettings = encryptedExtensions.utls.applicationSettings
-	hs.c.utls.applicationSettingsCodepoint = encryptedExtensions.utls.applicationSettingsCodepoint
+func (hs *clientHandshakeStateTLS13) tlsfpReadServerParameters(encryptedExtensions *encryptedExtensionsMsg) error {
+	hs.c.tlsfp.peerApplicationSettings = encryptedExtensions.tlsfp.applicationSettings
+	hs.c.tlsfp.applicationSettingsCodepoint = encryptedExtensions.tlsfp.applicationSettingsCodepoint
 
-	if hs.c.utls.applicationSettingsCodepoint != 0 {
+	if hs.c.tlsfp.applicationSettingsCodepoint != 0 {
 		if hs.uconn.vers < VersionTLS13 {
 			return errors.New("tls: server sent application settings at invalid version")
 		}
@@ -57,7 +53,7 @@ func (hs *clientHandshakeStateTLS13) utlsReadServerParameters(encryptedExtension
 
 		// Check if the ALPN selected by the server exists in the client's list.
 		if alps, ok := hs.uconn.config.ApplicationSettings[hs.serverHello.alpnProtocol]; ok {
-			hs.c.utls.localApplicationSettings = alps
+			hs.c.tlsfp.localApplicationSettings = alps
 		} else {
 			// return errors.New("tls: server selected ALPN doesn't match a client ALPS")
 			return nil // ignore if client doesn't have ALPS in use.
@@ -71,11 +67,9 @@ func (hs *clientHandshakeStateTLS13) utlsReadServerParameters(encryptedExtension
 func (c *Conn) makeClientHelloForApplyPreset() (*clientHelloMsg, *keySharePrivateKeys, *echClientContext, error) {
 	config := c.config
 
-	// [UTLS SECTION START]
 	if len(config.ServerName) == 0 && !config.InsecureSkipVerify && len(config.InsecureServerNameToVerify) == 0 {
 		return nil, nil, nil, errors.New("tls: at least one of ServerName, InsecureSkipVerify or InsecureServerNameToVerify must be specified in the tls.Config")
 	}
-	// [UTLS SECTION END]
 
 	nextProtosLength := 0
 	for _, proto := range config.NextProtos {
@@ -149,7 +143,6 @@ func (c *Conn) makeClientHelloForApplyPreset() (*clientHelloMsg, *keySharePrivat
 	// A random session ID is used to detect when the server accepted a ticket
 	// and is resuming a session (see RFC 5077). In TLS 1.3, it's always set as
 	// a compatibility measure (see RFC 8446, Section 4.1.2).
-	//
 	// The session ID is not set for Quic connections (see RFC 9001, Section 8.4).
 	if c.quic == nil {
 		hello.sessionId = make([]byte, 32)
@@ -222,7 +215,7 @@ func (c *Conn) makeClientHelloForApplyPreset() (*clientHelloMsg, *keySharePrivat
 		// }
 	}
 
-	// [UTLS] We don't need this, since it is not ready yet
+	//  We don't need this, since it is not ready yet
 	// if c.quic != nil {
 	// 	p, err := c.quicGetTransportParameters()
 	// 	if err != nil {
@@ -282,16 +275,15 @@ func (c *Conn) makeClientHelloForApplyPreset() (*clientHelloMsg, *keySharePrivat
 // clientHandshakeWithOneState checks that exactly one expected state is set (1.2 or 1.3)
 // and performs client TLS handshake with that state
 func (c *UConn) clientHandshake(ctx context.Context) (err error) {
-	// [uTLS section begins]
+
 	hello := c.HandshakeState.Hello.getPrivatePtr()
 	ech := c.echCtx
 	defer func() { c.HandshakeState.Hello = hello.getPublicPtr() }()
 
-	sessionIsLocked := c.utls.sessionController.isSessionLocked()
+	sessionIsLocked := c.tlsfp.sessionController.isSessionLocked()
 
 	// after this point exactly 1 out of 2 HandshakeState pointers is non-nil,
 	// useTLS13 variable tells which pointer
-	// [uTLS section ends]
 
 	if c.config == nil {
 		c.config = defaultConfig()
@@ -301,7 +293,6 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 	// need to be reset.
 	c.didResume = false
 
-	// [uTLS section begins]
 	// don't make new ClientHello, use hs.hello
 	// preserve the checks from beginning and end of makeClientHello()
 	if len(c.config.ServerName) == 0 && !c.config.InsecureSkipVerify && len(c.config.InsecureServerNameToVerify) == 0 {
@@ -331,11 +322,9 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 		binderKey   []byte
 	)
 	if !sessionIsLocked {
-		// [uTLS section ends]
 
 		session, earlySecret, binderKey, err = c.loadSession(hello)
 
-		// [uTLS section start]
 	} else {
 		session = c.HandshakeState.Session
 
@@ -346,7 +335,7 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 
 		binderKey = c.HandshakeState.State13.BinderKey
 	}
-	// [uTLS section ends]
+
 	if err != nil {
 		return err
 	}
@@ -354,7 +343,6 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 		defer func() {
 			// If we got a handshake failure when resuming a session, throw away
 			// the session ticket. See RFC 5077, Section 3.2.
-			//
 			// RFC 8446 makes no mention of dropping tickets on failure, but it
 			// does require servers to abort on invalid binders, so we need to
 			// delete tickets to recover from a corrupted PSK.
@@ -366,7 +354,7 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 		}()
 	}
 
-	if ech != nil && c.clientHelloBuildStatus != BuildByUtls {
+	if ech != nil && c.clientHelloBuildStatus != BuildByTLS {
 		// Split hello into inner and outer
 		ech.innerHello = hello.clone()
 
@@ -380,7 +368,6 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 			return errors.New("tls: short read from Rand: " + err.Error())
 		}
 
-		// NOTE: we don't do PSK GREASE, in line with boringssl, it's meant to
 		// work around _possibly_ broken middleboxes, but there is little-to-no
 		// evidence that this is actually a problem.
 
@@ -433,7 +420,7 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 		return errors.New("tls: downgrade attempt detected, possibly due to a MitM attack or a broken middlebox")
 	}
 
-	// uTLS: do not create new handshakeState, use existing one
+	// TLS: do not create new handshakeState, use existing one
 	c.HandshakeState.ServerHello = serverHello.getPublicPtr()
 	if c.vers == VersionTLS13 {
 		hs13 := c.HandshakeState.toPrivate13()
@@ -477,7 +464,6 @@ func (c *UConn) clientHandshake(ctx context.Context) (err error) {
 
 func (c *UConn) echTranscriptMsg(outer *clientHelloMsg, echCtx *echClientContext) (err error) {
 	// Recreate the inner ClientHello from its compressed form using server's decodeInnerClientHello function.
-	// See https://github.com/refraction-networking/utls/blob/e430876b1d82fdf582efc57f3992d448e7ab3d8a/ech.go#L276-L283
 	encodedInner, err := encodeInnerClientHelloReorderOuterExts(echCtx.innerHello, int(echCtx.config.MaxNameLength), c.extensionsList())
 	if err != nil {
 		return err

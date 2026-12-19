@@ -1,7 +1,3 @@
-// Copyright 2017 Google Inc. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -19,28 +15,28 @@ import (
 
 // Naming convention:
 // Unsupported things are prefixed with "Fake"
-// Things, supported by utls, but not internal/tls' are prefixed with "utls"
+// Extra client-hello features are prefixed with "tlsfp"
 // Supported things, that have changed their ID are prefixed with "Old"
 // Supported but disabled things are prefixed with "Disabled". We will _enable_ them.
 
 // TLS handshake message types.
 const (
-	utlsTypeEncryptedExtensions uint8 = 8 // implemention incomplete by internal/tls
+	tlsfpTypeEncryptedExtensions uint8 = 8 // lenient handling for extra message types
 	// https://datatracker.ietf.org/doc/html/rfc8879#section-7.2
-	utlsTypeCompressedCertificate uint8 = 25
+	tlsfpTypeCompressedCertificate uint8 = 25
 )
 
 // TLS
 const (
 	extensionNextProtoNeg uint16 = 13172 // not IANA assigned. Removed by internal/tls since Nov 2019
 
-	utlsExtensionPadding                uint16 = 21
-	utlsExtensionCompressCertificate    uint16 = 27     // https://datatracker.ietf.org/doc/html/rfc8879#section-7.1
-	utlsExtensionApplicationSettings    uint16 = 17513  // not IANA assigned
-	utlsExtensionApplicationSettingsNew uint16 = 17613  // not IANA assigned
-	utlsFakeExtensionCustom             uint16 = 1234   // not IANA assigned, for ALPS
-	utlsExtensionECH                    uint16 = 0xfe0d // draft-ietf-tls-esni-17
-	utlsExtensionECHOuterExtensions     uint16 = 0xfd00 // draft-ietf-tls-esni-17
+	tlsfpExtensionPadding                uint16 = 21
+	tlsfpExtensionCompressCertificate    uint16 = 27     // https://datatracker.ietf.org/doc/html/rfc8879#section-7.1
+	tlsfpExtensionApplicationSettings    uint16 = 17513  // not IANA assigned
+	tlsfpExtensionApplicationSettingsNew uint16 = 17613  // not IANA assigned
+	tlsfpFakeExtensionCustom             uint16 = 1234   // not IANA assigned, for ALPS
+	tlsfpExtensionECH                    uint16 = 0xfe0d // draft-ietf-tls-esni-17
+	tlsfpExtensionECHOuterExtensions     uint16 = 0xfd00 // draft-ietf-tls-esni-17
 
 	// extensions with 'fake' prefix break connection, if server echoes them back
 	FakeExtensionEncryptThenMAC       uint16 = 22
@@ -73,7 +69,6 @@ const (
 	FAKE_TLS_DHE_RSA_WITH_AES_128_CBC_SHA256 = uint16(0x0067)
 	FAKE_TLS_EMPTY_RENEGOTIATION_INFO_SCSV   = uint16(0x00ff)
 
-	// https://docs.microsoft.com/en-us/dotnet/api/system.net.security.tlsciphersuite?view=netcore-3.1
 	FAKE_TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA = uint16(0xc008)
 )
 
@@ -207,7 +202,6 @@ type ClientHelloSpec struct {
 
 // ReadCipherSuites is a helper function to construct a list of cipher suites from
 // a []byte into []uint16.
-//
 // example: []byte{0x13, 0x01, 0x13, 0x02, 0x13, 0x03} => []uint16{0x1301, 0x1302, 0x1303}
 func (chs *ClientHelloSpec) ReadCipherSuites(b []byte) error {
 	cipherSuites := []uint16{}
@@ -251,7 +245,7 @@ func (chs *ClientHelloSpec) ReadTLSExtensions(b []byte, allowBluntMimicry bool, 
 			case ExtensionPreSharedKey:
 				// PSK extension, need to see if we do real or fake PSK
 				if realPSK {
-					extWriter = &UtlsPreSharedKeyExtension{}
+					extWriter = &TLSPreSharedKeyExtension{}
 				} else {
 					extWriter = &FakePreSharedKeyExtension{}
 				}
@@ -279,24 +273,23 @@ func (chs *ClientHelloSpec) ReadTLSExtensions(b []byte, allowBluntMimicry bool, 
 func (chs *ClientHelloSpec) AlwaysAddPadding() {
 	alreadyHasPadding := false
 	for idx, ext := range chs.Extensions {
-		if _, ok := ext.(*UtlsPaddingExtension); ok {
+		if _, ok := ext.(*TLSPaddingExtension); ok {
 			alreadyHasPadding = true
 			break
 		}
 		if _, ok := ext.(PreSharedKeyExtension); ok {
 			alreadyHasPadding = true // PSK must be last, so we can't append padding after it
 			// instead we will insert padding before PSK
-			chs.Extensions = append(chs.Extensions[:idx], append([]TLSExtension{&UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle}}, chs.Extensions[idx:]...)...)
+			chs.Extensions = append(chs.Extensions[:idx], append([]TLSExtension{&TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle}}, chs.Extensions[idx:]...)...)
 			break
 		}
 	}
 	if !alreadyHasPadding {
-		chs.Extensions = append(chs.Extensions, &UtlsPaddingExtension{GetPaddingLen: BoringPaddingStyle})
+		chs.Extensions = append(chs.Extensions, &TLSPaddingExtension{GetPaddingLen: DefaultPaddingStyle})
 	}
 }
 
 // Import TLS ClientHello data from client.tlsfingerprint.io:8443
-//
 // data is a map of []byte with following keys:
 // - cipher_suites: [10, 10, 19, 1, 19, 2, 19, 3, 192, 43, 192, 47, 192, 44, 192, 48, 204, 169, 204, 168, 192, 19, 192, 20, 0, 156, 0, 157, 0, 47, 0, 53]
 // - compression_methods: [0] => null
@@ -310,7 +303,6 @@ func (chs *ClientHelloSpec) AlwaysAddPadding() {
 // - psk_key_exchange_modes: [1] => psk_dhe_ke(0x01)
 // - cert_compression_algs entries are ignored (certificate compression is unsupported)
 // - record_size_limit: [0, 255] => 255
-//
 // TLSVersMin/TLSVersMax are set to 0 if supported_versions is present.
 // To prevent conflict, they should be set manually if needed BEFORE calling this function.
 func (chs *ClientHelloSpec) ImportTLSClientHello(data map[string][]byte) error {
@@ -432,7 +424,7 @@ func (chs *ClientHelloSpec) ImportTLSClientHello(data map[string][]byte) error {
 				if err != nil {
 					return err
 				}
-			case utlsExtensionCompressCertificate:
+			case tlsfpExtensionCompressCertificate:
 				if data["cert_compression_algs"] == nil {
 					return errors.New("cert_compression_algs is required")
 				}
@@ -476,7 +468,6 @@ func (chs *ClientHelloSpec) ImportTLSClientHello(data map[string][]byte) error {
 }
 
 // ImportTLSClientHelloFromJSON imports ClientHelloSpec from JSON data from client.tlsfingerprint.io format
-//
 // It calls ImportTLSClientHello internally after unmarshaling JSON data into map[string][]byte
 func (chs *ClientHelloSpec) ImportTLSClientHelloFromJSON(jsonB []byte) error {
 	var data map[string][]byte
@@ -488,7 +479,6 @@ func (chs *ClientHelloSpec) ImportTLSClientHelloFromJSON(jsonB []byte) error {
 }
 
 // FromRaw converts a ClientHello message in the form of raw bytes into a ClientHelloSpec.
-//
 // ctrlFlags: []bool{bluntMimicry, realPSK}
 func (chs *ClientHelloSpec) FromRaw(raw []byte, ctrlFlags ...bool) error {
 	if chs == nil {
@@ -575,8 +565,8 @@ func (chs *ClientHelloSpec) FromRaw(raw []byte, ctrlFlags ...bool) error {
 	// if extension list includes padding, we update the padding-to-len according to
 	// the raw ClientHello length
 	for _, ext := range chs.Extensions {
-		if _, ok := ext.(*UtlsPaddingExtension); ok {
-			ext.(*UtlsPaddingExtension).GetPaddingLen = AlwaysPadToLen(len(raw) - 5)
+		if _, ok := ext.(*TLSPaddingExtension); ok {
+			ext.(*TLSPaddingExtension).GetPaddingLen = AlwaysPadToLen(len(raw) - 5)
 			break
 		}
 	}
@@ -639,14 +629,14 @@ var (
 	HelloChrome_106_Shuffle = ClientHelloID{helloChrome, false, "106", nil, nil, EmptyClientHelloSpecFactory} // TLS Extension shuffler enabled starting from 106
 
 	// Chrome w/ PSK: Chrome start sending this ClientHello after doing TLS 1.3 handshake with the same server.
-	// Beta: PSK extension added. However, uTLS doesn't ship with full PSK support.
+	// Beta: PSK extension added. However, TLS doesn't ship with full PSK support.
 	// Use at your own discretion.
 	HelloChrome_100_PSK         = ClientHelloID{helloChrome, false, "100_PSK", nil, nil, EmptyClientHelloSpecFactory}
 	HelloChrome_112_PSK         = ClientHelloID{helloChrome, false, "112_PSK", nil, nil, EmptyClientHelloSpecFactory}
 	HelloChrome_114_Padding_PSK = ClientHelloID{helloChrome, false, "114_PSK", nil, nil, EmptyClientHelloSpecFactory}
 
 	// Chrome w/ Post-Quantum Key Agreement
-	// Beta: PQ extension added. However, uTLS doesn't ship with full PQ support. Use at your own discretion.
+	// Beta: PQ extension added. However, TLS doesn't ship with full PQ support. Use at your own discretion.
 	HelloChrome_115_PQ     = ClientHelloID{helloChrome, false, "115_PQ", nil, nil, EmptyClientHelloSpecFactory}
 	HelloChrome_115_PQ_PSK = ClientHelloID{helloChrome, false, "115_PQ_PSK", nil, nil, EmptyClientHelloSpecFactory}
 	HelloOpera_Auto        = HelloOpera_91
@@ -767,14 +757,14 @@ func unGREASEUint16(v uint16) uint16 {
 	}
 }
 
-// utlsMacSHA384 returns a SHA-384 based MAC. These are only supported in TLS 1.2
+// tlsfpMacSHA384 returns a SHA-384 based MAC. These are only supported in TLS 1.2
 // so the given version is ignored.
-func utlsMacSHA384(key []byte) hash.Hash {
+func tlsfpMacSHA384(key []byte) hash.Hash {
 	return hmac.New(sha512.New384, key)
 }
 
-var utlsSupportedCipherSuites []*cipherSuite
-var utlsSupportedGroups = []CurveID{
+var tlsfpSupportedCipherSuites []*cipherSuite
+var tlsfpSupportedGroups = []CurveID{
 	X25519,
 	CurveP256,
 	CurveP384,
@@ -784,7 +774,7 @@ var utlsSupportedGroups = []CurveID{
 }
 
 func isGroupSupported(id CurveID) bool {
-	for _, group := range utlsSupportedGroups {
+	for _, group := range tlsfpSupportedGroups {
 		if group == id {
 			return true
 		}
@@ -794,7 +784,7 @@ func isGroupSupported(id CurveID) bool {
 }
 
 func init() {
-	utlsSupportedCipherSuites = append(cipherSuites, []*cipherSuite{
+	tlsfpSupportedCipherSuites = append(cipherSuites, []*cipherSuite{
 		{OLD_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, 32, 0, 12, ecdheRSAKA,
 			suiteECDHE | suiteTLS12, nil, nil, aeadChaCha20Poly1305},
 		{OLD_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, 32, 0, 12, ecdheECDSAKA,
@@ -802,20 +792,20 @@ func init() {
 	}...)
 }
 
-// EnableWeakCiphers allows utls connections to continue in some cases, when weak cipher was chosen.
+// EnableWeakCiphers allows TLS connections to continue in some cases, when a weak cipher was chosen.
 // This provides better compatibility with servers on the web, but weakens security. Feel free
-// to use this option if you establish additional secure connection inside of utls connection.
+// to use this option if you establish an additional secure connection inside this connection.
 // This option does not change the shape of parrots (i.e. same ciphers will be offered either way).
 // Must be called before establishing any connections.
 func EnableWeakCiphers() {
-	utlsSupportedCipherSuites = append(cipherSuites, []*cipherSuite{
+	tlsfpSupportedCipherSuites = append(cipherSuites, []*cipherSuite{
 		{DISABLED_TLS_RSA_WITH_AES_256_CBC_SHA256, 32, 32, 16, rsaKA,
 			suiteTLS12, cipherAES, macSHA256, nil},
 
 		{DISABLED_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384, 32, 48, 16, ecdheECDSAKA,
-			suiteECDHE | suiteECSign | suiteTLS12 | suiteSHA384, cipherAES, utlsMacSHA384, nil},
+			suiteECDHE | suiteECSign | suiteTLS12 | suiteSHA384, cipherAES, tlsfpMacSHA384, nil},
 		{DISABLED_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, 32, 48, 16, ecdheRSAKA,
-			suiteECDHE | suiteTLS12 | suiteSHA384, cipherAES, utlsMacSHA384, nil},
+			suiteECDHE | suiteTLS12 | suiteSHA384, cipherAES, tlsfpMacSHA384, nil},
 	}...)
 }
 
@@ -873,6 +863,6 @@ func sliceEq[T comparable](sliceA []T, sliceB []T) bool {
 
 type Initializable interface {
 	// IsInitialized returns a boolean indicating whether the extension has been initialized.
-	// If false is returned, utls will initialize the extension.
+	// If false is returned, the client will initialize the extension.
 	IsInitialized() bool
 }

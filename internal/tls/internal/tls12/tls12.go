@@ -1,7 +1,3 @@
-// Copyright 2024 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls12
 
 import (
@@ -47,7 +43,7 @@ const extendedMasterSecretLabel = "extended master secret"
 // MasterSecret implements the TLS 1.2 extended master secret derivation, as
 // defined in RFC 7627 and allowed by SP 800-135, Revision 1, Section 4.2.2.
 func MasterSecret(hash func() hash.Hash, preMasterSecret, transcript []byte) []byte {
-	// [uTLS SECTION BEGIN]
+
 	// "The TLS 1.2 KDF is an approved KDF when the following conditions are
 	// satisfied: [...] (3) P_HASH uses either SHA-256, SHA-384 or SHA-512."
 	// h := hash()
@@ -63,7 +59,6 @@ func MasterSecret(hash func() hash.Hash, preMasterSecret, transcript []byte) []b
 	// default:
 	// 	fips140.RecordNonApproved()
 	// }
-	// [uTLS SECTION END]
 
 	return PRF(hash, preMasterSecret, extendedMasterSecretLabel, transcript, masterSecretLength)
 }

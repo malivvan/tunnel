@@ -1,15 +1,9 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 // Package tls partially implements TLS 1.2, as specified in RFC 5246,
 // and TLS 1.3, as specified in RFC 8446.
 package tls
 
 // BUG(agl): The internal/tls package only implements some countermeasures
 // against Lucky13 attacks on CBC-mode encryption, and only on SHA1
-// variants. See http://www.isg.rhul.ac.uk/tls/TLStiming.pdf and
-// https://www.imperialviolet.org/2013/02/04/luckythirteen.html.
 
 import (
 	"bytes"
@@ -109,10 +103,8 @@ func (timeoutError) Temporary() bool { return true }
 // then initiates a TLS handshake, returning the resulting TLS connection. Any
 // timeout or deadline given in the dialer apply to connection and TLS
 // handshake as a whole.
-//
 // DialWithDialer interprets a nil configuration as equivalent to the zero
 // configuration; see the documentation of [Config] for the defaults.
-//
 // DialWithDialer uses context.Background internally; to specify the context,
 // use [Dialer.DialContext] with NetDialer set to the desired dialer.
 func DialWithDialer(dialer *net.Dialer, network, addr string, config *Config) (*Conn, error) {
@@ -190,9 +182,7 @@ type Dialer struct {
 
 // Dial connects to the given network address and initiates a TLS
 // handshake, returning the resulting TLS connection.
-//
 // The returned [Conn], if any, will always be of type *[Conn].
-//
 // Dial uses context.Background internally; to specify the context,
 // use [Dialer.DialContext].
 func (d *Dialer) Dial(network, addr string) (net.Conn, error) {
@@ -208,12 +198,10 @@ func (d *Dialer) netDialer() *net.Dialer {
 
 // DialContext connects to the given network address and initiates a TLS
 // handshake, returning the resulting TLS connection.
-//
 // The provided Context must be non-nil. If the context expires before
 // the connection is complete, an error is returned. Once successfully
 // connected, any expiration of the context will not affect the
 // connection.
-//
 // The returned [Conn], if any, will always be of type *[Conn].
 func (d *Dialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	c, err := dial(ctx, d.netDialer(), network, addr, d.Config)
@@ -228,7 +216,6 @@ func (d *Dialer) DialContext(ctx context.Context, network, addr string) (net.Con
 // files. The files must contain PEM encoded data. The certificate file may
 // contain intermediate certificates following the leaf certificate to form a
 // certificate chain. On successful return, Certificate.Leaf will be populated.
-//
 // Before Go 1.23 Certificate.Leaf was left nil, and the parsed certificate was
 // discarded. This behavior can be re-enabled by setting "x509keypairleaf=0"
 // in the GODEBUG environment variable.
@@ -244,11 +231,10 @@ func LoadX509KeyPair(certFile, keyFile string) (Certificate, error) {
 	return X509KeyPair(certPEMBlock, keyPEMBlock)
 }
 
-// var x509keypairleaf = godebug.New("x509keypairleaf") [uTLS]
+// var x509keypairleaf = godebug.New("x509keypairleaf")
 
 // X509KeyPair parses a public/private key pair from a pair of
 // PEM encoded data. On successful return, Certificate.Leaf will be populated.
-//
 // Before Go 1.23 Certificate.Leaf was left nil, and the parsed certificate was
 // discarded. This behavior can be re-enabled by setting "x509keypairleaf=0"
 // in the GODEBUG environment variable.
@@ -306,13 +292,11 @@ func X509KeyPair(certPEMBlock, keyPEMBlock []byte) (Certificate, error) {
 		return fail(err)
 	}
 
-	// [uTLS section begins]
 	// if x509keypairleaf.Value() != "0" {
 	// 	cert.Leaf = x509Cert
 	// } else {
 	// 	x509keypairleaf.IncNonDefault()
 	// }
-	// [uTLS section ends]
 
 	cert.PrivateKey, err = parsePrivateKey(keyDERBlock.Bytes)
 	if err != nil {
@@ -351,9 +335,6 @@ func X509KeyPair(certPEMBlock, keyPEMBlock []byte) (Certificate, error) {
 	return cert, nil
 }
 
-// Attempt to parse the given private key DER block. OpenSSL 0.9.8 generates
-// PKCS #1 private keys by default, while OpenSSL 1.0.0 generates PKCS #8 keys.
-// OpenSSL ecparam generates SEC1 EC private keys for ECDSA. We try all three.
 func parsePrivateKey(der []byte) (crypto.PrivateKey, error) {
 	if key, err := x509.ParsePKCS1PrivateKey(der); err == nil {
 		return key, nil

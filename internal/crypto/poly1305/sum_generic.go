@@ -1,7 +1,3 @@
-// Copyright 2018 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 // This file provides the generic implementation of Sum and MAC. Other files
 // might provide optimized assembly implementations of some of this code.
 
@@ -14,17 +10,13 @@ import (
 
 // Poly1305 [RFC 7539] is a relatively simple algorithm: the authentication tag
 // for a 64 bytes message is approximately
-//
 //     s + m[0:16] * r⁴ + m[16:32] * r³ + m[32:48] * r² + m[48:64] * r  mod  2¹³⁰ - 5
-//
 // for some secret r and s. It can be computed sequentially like
-//
 //     for len(msg) > 0:
 //         h += read(msg, 16)
 //         h *= r
 //         h %= 2¹³⁰ - 5
 //     return h + s
-//
 // All the complexity is about doing performant constant-time math on numbers
 // larger than any available numeric type.
 
@@ -153,7 +145,6 @@ func updateGeneric(state *macState, msg []byte) {
 		// For the first step, h + m, we use a chain of bits.Add64 intrinsics.
 		// The resulting value of h might exceed 2¹³⁰ - 5, but will be partially
 		// reduced at the end of the multiplication below.
-		//
 		// The spec requires us to set a bit just above the message size, not to
 		// hide leading zeroes. For full chunks, that's 1 << 128, so we can just
 		// add 1 to the most significant (2¹²⁸) limb, h2.
@@ -177,9 +168,7 @@ func updateGeneric(state *macState, msg []byte) {
 
 		// Multiplication of big number limbs is similar to elementary school
 		// columnar multiplication. Instead of digits, there are 64-bit limbs.
-		//
 		// We are multiplying a 3 limbs number, h, by a 2 limbs number, r.
-		//
 		//                        h2    h1    h0  x
 		//                              r1    r0  =
 		//                       ----------------
@@ -192,7 +181,6 @@ func updateGeneric(state *macState, msg []byte) {
 		//     +         m3.lo m2.lo m1.lo m0.lo
 		//        -------------------------------
 		//           t4    t3    t2    t1    t0      <-- final result in 64-bit limbs
-		//
 		// The main difference from pen-and-paper multiplication is that we do
 		// carry propagation in a separate step, as if we wrote two digit sums
 		// at first (the 128-bit limbs), and then carried the tens all at once.
@@ -207,7 +195,6 @@ func updateGeneric(state *macState, msg []byte) {
 		// Since h2 is known to be at most 7 (5 + 1 + 1), and r0 and r1 have their
 		// top 4 bits cleared by rMask{0,1}, we know that their product is not going
 		// to overflow 64 bits, so we can ignore the high part of the products.
-		//
 		// This also means that the product doesn't have a fifth limb (t4).
 		if h2r0.hi != 0 {
 			panic("poly1305: unexpected overflow")
@@ -229,14 +216,10 @@ func updateGeneric(state *macState, msg []byte) {
 		// Now we have the result as 4 64-bit limbs, and we need to reduce it
 		// modulo 2¹³⁰ - 5. The special shape of this Crandall prime lets us do
 		// a cheap partial reduction according to the reduction identity
-		//
 		//     c * 2¹³⁰ + n  =  c * 5 + n  mod  2¹³⁰ - 5
-		//
 		// because 2¹³⁰ = 5 mod 2¹³⁰ - 5. Partial reduction since the result is
 		// likely to be larger than 2¹³⁰ - 5, but still small enough to fit the
 		// assumptions we make about h in the rest of the code.
-		//
-		// See also https://speakerdeck.com/gtank/engineering-prime-numbers?slide=23
 
 		// We split the final result at the 2¹³⁰ mark into h and cc, the carry.
 		// Note that the carry bits are effectively shifted left by 2, in other
@@ -257,7 +240,6 @@ func updateGeneric(state *macState, msg []byte) {
 		h2 += c
 
 		// h2 is at most 3 + 1 + 1 = 5, making the whole of h at most
-		//
 		//     5 * 2¹²⁸ + (2¹²⁸ - 1) = 6 * 2¹²⁸ - 1
 	}
 
@@ -299,9 +281,7 @@ func finalize(out *[TagSize]byte, h *[3]uint64, s *[2]uint64) {
 	h1 = select64(b, h1, hMinusP1)
 
 	// Finally, we compute the last Poly1305 step
-	//
 	//     tag = h + s  mod  2¹²⁸
-	//
 	// by just doing a wide addition with the 128 low bits of h and discarding
 	// the overflow.
 	h0, c := bits.Add64(h0, s[0], 0)

@@ -4,17 +4,17 @@
 // A tunnel is a single WebSocket connection that carries:
 //
 //   - a post-quantum hybrid handshake: X25519 combined with ML-KEM-768;
-//   - an encrypted transport using XChaCha20-Poly1305;
-//   - a stream multiplexer implementing the version 2 multiplexing wire protocol.
+//   - an authenticated encrypted transport using XChaCha20-Poly1305;
+//   - a stream multiplexer implementing a flow-controlled wire protocol.
 //
 // The client side establishes the WebSocket with browser-mimicking TLS
-// fingerprints (uTLS ClientHello profiles and browser WebSocket header order).
+// fingerprints: TLS ClientHello profiles and browser WebSocket header order.
 // The server side upgrades raw net.Conns with the in-tree WebSocket
 // implementation without importing net/http.
 //
-// The package is self-contained: the required WebSocket, TLS/uTLS,
-// browser-profile and crypto subsets live under internal/, and tunnel payloads
-// use an extracted subset of minio/minlz as the exclusive compression format.
+// The package is self-contained: the WebSocket, TLS, browser-profile and crypto
+// components live under internal/, and tunnel payloads are optionally
+// compressed with the internal block codec.
 //
 // # Arbitrary connections
 //

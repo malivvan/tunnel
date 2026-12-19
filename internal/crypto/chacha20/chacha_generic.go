@@ -1,7 +1,3 @@
-// Copyright 2016 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 // Package chacha20 implements the ChaCha20 and XChaCha20 encryption algorithms
 // as specified in RFC 8439 and draft-irtf-cfrg-xchacha-01.
 package chacha20
@@ -21,7 +17,6 @@ const (
 
 	// NonceSize is the size of the nonce used with the standard variant of this
 	// cipher, in bytes.
-	//
 	// Note that this is too short to be safely generated at random if the same
 	// key is reused more than 2³² times.
 	NonceSize = 12
@@ -64,7 +59,6 @@ var _ cipher.Stream = (*Cipher)(nil)
 // 32 bytes key and a 12 or 24 bytes nonce. If a nonce of 24 bytes is provided,
 // the XChaCha20 construction will be used. It returns an error if key or nonce
 // have any other length.
-//
 // Note that ChaCha20, like all stream ciphers, is not authenticated and allows
 // attackers to silently tamper with the plaintext. For this reason, it is more
 // appropriate as a building block than as a standalone encryption mechanism.
@@ -143,10 +137,8 @@ func quarterRound(a, b, c, d uint32) (uint32, uint32, uint32, uint32) {
 
 // SetCounter sets the Cipher counter. The next invocation of XORKeyStream will
 // behave as if (64 * counter) bytes had been encrypted so far.
-//
 // To prevent accidental counter reuse, SetCounter panics if counter is less
 // than the current value.
-//
 // Note that the execution time of XORKeyStream is not independent of the
 // counter value.
 func (s *Cipher) SetCounter(counter uint32) {
@@ -173,11 +165,9 @@ func (s *Cipher) SetCounter(counter uint32) {
 
 // XORKeyStream XORs each byte in the given slice with a byte from the
 // cipher's key stream. Dst and src must overlap entirely or not at all.
-//
 // If len(dst) < len(src), XORKeyStream will panic. It is acceptable
 // to pass a dst bigger than src, and in that case, XORKeyStream will
 // only update dst[:len(src)] and will not touch the rest of dst.
-//
 // Multiple calls to XORKeyStream behave as if the concatenation of
 // the src buffers was passed in a single run. That is, Cipher
 // maintains state and does not reset at each XORKeyStream call.
@@ -262,12 +252,10 @@ func (s *Cipher) xorKeyStreamBlocksGeneric(dst, src []byte) {
 	// (represented below) is passed through 20 rounds of shuffling,
 	// alternatively applying quarterRounds by columns (like 1, 5, 9, 13)
 	// or by diagonals (like 1, 6, 11, 12).
-	//
 	//      0:cccccccc   1:cccccccc   2:cccccccc   3:cccccccc
 	//      4:kkkkkkkk   5:kkkkkkkk   6:kkkkkkkk   7:kkkkkkkk
 	//      8:kkkkkkkk   9:kkkkkkkk  10:kkkkkkkk  11:kkkkkkkk
 	//     12:bbbbbbbb  13:nnnnnnnn  14:nnnnnnnn  15:nnnnnnnn
-	//
 	//            c=constant k=key b=blockcount n=nonce
 	var (
 		c0, c1, c2, c3   = j0, j1, j2, j3

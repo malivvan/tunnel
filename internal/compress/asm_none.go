@@ -1,17 +1,3 @@
-// Copyright 2025 MinIO Inc.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 package compress
 
 import (
@@ -19,11 +5,7 @@ import (
 	"math/bits"
 )
 
-// The block encoders and hasAsm live in encode_generic.go: arm64 builds this
-// file for the helpers below but takes the encoders from assembly.
-
 // emitLiteral writes a literal chunk and returns the number of bytes written.
-//
 // It assumes that:
 //
 //	dst is long enough to hold the encoded bytes
@@ -147,7 +129,6 @@ func encodeCopy3(dst []byte, offset, length, lits int) int {
 }
 
 // emitCopy writes a copy chunk and returns the number of bytes written.
-//
 // It assumes that:
 //
 //	dst is long enough to hold the encoded bytes
@@ -270,7 +251,6 @@ func emitCopyLits3(dst, lits []byte, offset, length int) int {
 }
 
 // matchLen returns how many bytes match in a and b
-//
 // It assumes that:
 //
 //	len(a) <= len(b)

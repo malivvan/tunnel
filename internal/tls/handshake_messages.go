@@ -1,7 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -88,7 +84,7 @@ type clientHelloMsg struct {
 	extendedMasterSecret             bool
 	alpnProtocols                    []string
 	scts                             bool
-	// ems                              bool // [uTLS] actually implemented due to its prevalence // removed since internal/tls implements it
+	// ems                              bool //  actually implemented due to its prevalence // removed since internal/tls implements it
 	supportedVersions       []uint16
 	cookie                  []byte
 	keyShares               []keyShare
@@ -101,17 +97,16 @@ type clientHelloMsg struct {
 	// extensions are only populated on the server-side of a handshake
 	extensions []uint16
 
-	// [uTLS]
 	nextProtoNeg bool
 }
 
 func (m *clientHelloMsg) marshalMsg(echInner bool) ([]byte, error) {
-	// [uTLS SECTION BEGIN]
+
 	return m.marshalMsgReorderOuterExts(echInner, nil)
 }
 
 func (m *clientHelloMsg) marshalMsgReorderOuterExts(echInner bool, outerExts []uint16) ([]byte, error) {
-	// [uTLS SECTION END]
+
 	var exts cryptobyte.Builder
 	if m.nextProtoNeg {
 		// draft-agl-tls-nextprotoneg-04
@@ -265,7 +260,7 @@ func (m *clientHelloMsg) marshalMsgReorderOuterExts(echInner bool, outerExts []u
 	}
 	if len(m.supportedVersions) > 0 {
 		// RFC 8446, Section 4.2.1
-		if echInner && outerExts == nil { // uTLS
+		if echInner && outerExts == nil { // TLS
 			echOuterExts = append(echOuterExts, ExtensionSupportedVersions)
 		} else {
 			exts.AddUint16(ExtensionSupportedVersions)
@@ -322,7 +317,7 @@ func (m *clientHelloMsg) marshalMsgReorderOuterExts(echInner bool, outerExts []u
 			})
 		}
 	}
-	// [uTLS SECTION BEGIN]
+
 	// reorder OuterExtensions according to their order in the spec
 	if echInner && outerExts != nil {
 		echOuterExtsReordered := slices.Collect(func(yield func(uint16) bool) {
@@ -336,7 +331,7 @@ func (m *clientHelloMsg) marshalMsgReorderOuterExts(echInner bool, outerExts []u
 		})
 		echOuterExts = echOuterExtsReordered
 	}
-	// [uTLS SECTION END]
+
 	if len(echOuterExts) > 0 && echInner {
 		exts.AddUint16(extensionECHOuterExtensions)
 		exts.AddUint16LengthPrefixed(func(exts *cryptobyte.Builder) {
@@ -403,11 +398,10 @@ func (m *clientHelloMsg) marshalMsgReorderOuterExts(echInner bool, outerExts []u
 }
 
 func (m *clientHelloMsg) marshal() ([]byte, error) {
-	// [uTLS SECTION START]
+
 	if m.original != nil {
 		return m.original, nil
 	}
-	// [uTLS SECTION END]
 
 	return m.marshalMsg(false)
 }
@@ -781,7 +775,6 @@ type serverHelloMsg struct {
 	cookie        []byte
 	selectedGroup CurveID
 
-	// [uTLS]
 	nextProtoNeg bool
 	nextProtos   []string
 }
@@ -972,7 +965,7 @@ func (m *serverHelloMsg) unmarshal(data []byte) bool {
 			m.ocspStapling = true
 		case ExtensionSessionTicket:
 			m.ticketSupported = true
-		// [UTLS] internal/tls finally supports EMS! Now we don't do anything special here.
+		//  internal/tls finally supports EMS! Now we don't do anything special here.
 		// case ExtensionExtendedMasterSecret:
 		// 	// No sanity check for this extension: pretending not to know it.
 		// 	// if length > 0 {
@@ -1076,7 +1069,7 @@ type encryptedExtensionsMsg struct {
 	earlyData               bool
 	echRetryConfigs         []byte
 
-	utls utlsEncryptedExtensionsMsgExtraFields // [uTLS]
+	tlsfp tlsfpEncryptedExtensionsMsgExtraFields
 }
 
 func (m *encryptedExtensionsMsg) marshal() ([]byte, error) {
@@ -1162,11 +1155,11 @@ func (m *encryptedExtensionsMsg) unmarshal(data []byte) bool {
 				return false
 			}
 		default:
-			// [UTLS SECTION START]
-			if !m.utlsUnmarshal(extension, extData) {
+
+			if !m.tlsfpUnmarshal(extension, extData) {
 				return false // return false when ERROR
 			}
-			// [UTLS SECTION END]
+
 			// Ignore unknown extensions.
 			continue
 		}
@@ -1304,7 +1297,7 @@ func (m *newSessionTicketMsgTLS13) unmarshal(data []byte) bool {
 }
 
 type certificateRequestMsgTLS13 struct {
-	original                         []byte // [uTLS]
+	original                         []byte
 	ocspStapling                     bool
 	scts                             bool
 	supportedSignatureAlgorithms     []SignatureScheme
@@ -1373,7 +1366,7 @@ func (m *certificateRequestMsgTLS13) marshal() ([]byte, error) {
 }
 
 func (m *certificateRequestMsgTLS13) unmarshal(data []byte) bool {
-	*m = certificateRequestMsgTLS13{original: data} // [uTLS]
+	*m = certificateRequestMsgTLS13{original: data}
 	s := cryptobyte.String(data)
 
 	var context, extensions cryptobyte.String
@@ -1448,12 +1441,9 @@ func (m *certificateRequestMsgTLS13) unmarshal(data []byte) bool {
 	return true
 }
 
-// [UTLS SECTION BEGINS]
 func (m *certificateRequestMsgTLS13) originalBytes() []byte {
 	return m.original
 }
-
-// [UTLS SECTION ENDS]
 
 type certificateMsg struct {
 	certificates [][]byte
@@ -2008,7 +1998,6 @@ type transcriptHash interface {
 // they are read from, or written to, the wire. This is typically the case for
 // messages which are either not sent, or need to be hashed out of order from
 // when they are read/written.
-//
 // For most messages, the message is marshalled using their marshal method,
 // since their wire representation is idempotent. For clientHelloMsg and
 // serverHelloMsg, we store the original wire representation of the message and

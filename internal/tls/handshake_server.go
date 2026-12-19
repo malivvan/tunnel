@@ -1,7 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -190,19 +186,16 @@ func (c *Conn) readClientHello(ctx context.Context) (*clientHelloMsg, *echServer
 	// they cannot expect client-facing servers to behave properly. Since we act as both
 	// a client-facing and backend server, we only enforce 1.3 being negotiated if we
 	// saw a hello with outer ECH first. The spec probably should've made this an error,
-	// but it didn't, and this matches the boringssl behavior.
 	if c.vers != VersionTLS13 && (ech != nil && !ech.inner) {
 		c.sendAlert(alertIllegalParameter)
 		return nil, nil, errors.New("tls: Encrypted Client Hello cannot be used pre-TLS 1.3")
 	}
 
-	// [UTLS SECTION BEGIN]
 	// Disable unsupported godebug package
 	// if c.config.MinVersion == 0 && c.vers < VersionTLS12 {
 	// 	tls10server.Value() // ensure godebug is initialized
 	// 	tls10server.IncNonDefault()
 	// }
-	// [UTLS SECTION END]
 
 	return clientHello, ech, nil
 }
@@ -282,10 +275,8 @@ func (hs *serverHandshakeState) processClientHello() error {
 
 	if hs.ecdheOk && len(hs.clientHello.supportedPoints) > 0 {
 		// Although omitting the ec_point_formats extension is permitted, some
-		// old OpenSSL version will refuse to handshake if not present.
-		//
 		// Per RFC 4492, section 5.1.2, implementations MUST support the
-		// uncompressed point format. See golang.org/issue/31943.
+		// uncompressed point format.
 		hs.hello.supportedPoints = []uint8{PointFormatUncompressed}
 	}
 
@@ -368,7 +359,6 @@ func supportsECDHE(c *Config, version uint16, supportedCurves []CurveID, support
 	// Per RFC 8422, Section 5.1.2, if the Supported Point Formats extension is
 	// missing, uncompressed points are supported. If supportedPoints is empty,
 	// the extension must be missing, as an empty extension body is rejected by
-	// the parser. See https://go.dev/issue/49126.
 	if len(supportedPoints) == 0 {
 		supportsPointFormat = true
 	}
@@ -402,7 +392,6 @@ func (hs *serverHandshakeState) pickCipherSuite() error {
 	}
 	c.cipherSuite = hs.suite.id
 
-	// [UTLS SECTION BEGIN]
 	// Disable unsupported godebug package
 	// if c.config.CipherSuites == nil && !fips140tls.Required() && rsaKexCiphers[hs.suite.id] {
 	// 	tlsrsakex.Value() // ensure godebug is initialized
@@ -412,7 +401,6 @@ func (hs *serverHandshakeState) pickCipherSuite() error {
 	// 	tls3des.Value() // ensure godebug is initialized
 	// 	tls3des.IncNonDefault()
 	// }
-	// [UTLS SECTION END]
 
 	for _, id := range hs.clientHello.cipherSuites {
 		if id == TLS_FALLBACK_SCSV {

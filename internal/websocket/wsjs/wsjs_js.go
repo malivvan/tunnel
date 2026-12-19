@@ -2,8 +2,6 @@
 // +build js
 
 // Package wsjs implements typed access to the browser javascript WebSocket API.
-//
-// https://developer.mozilla.org/en-US/docs/Web/API/WebSocket
 package wsjs
 
 import (
@@ -100,7 +98,6 @@ type MessageEvent struct {
 	Data any
 
 	// There are more fields to the interface but we don't use them.
-	// See https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent
 }
 
 // OnMessage registers a function to be called when the WebSocket receives a message.

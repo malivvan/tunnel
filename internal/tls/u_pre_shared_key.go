@@ -8,7 +8,7 @@ import (
 	"github.com/malivvan/tunnel/internal/crypto/cryptobyte"
 )
 
-var ErrEmptyPsk = errors.New("tls: empty psk detected; remove the psk extension for this connection or set OmitEmptyPsk to true to conceal it in utls")
+var ErrEmptyPsk = errors.New("tls: empty psk detected; remove the psk extension for this connection or set OmitEmptyPsk to true to conceal it in tlsfp")
 
 type PreSharedKeyCommon struct {
 	Identities  []PskIdentity
@@ -19,67 +19,47 @@ type PreSharedKeyCommon struct {
 }
 
 // The lifecycle of a PreSharedKeyExtension:
-//
 // Creation Phase:
 //   - The extension is created.
 //
 // Write Phase:
-//
 //   - [writeToUConn() called]:
-//
 //     > - During this phase, it is important to note that implementations should not write any session data to the UConn (Underlying Connection) as the session is not yet loaded. The session context is not active at this point.
 //
 // Initialization Phase:
-//
 //   - [IsInitialized() called]:
-//
 //     If IsInitialized() returns true
-//
 //     > - GetPreSharedKeyCommon() will be called subsequently and the PSK states in handshake/clientHello will be fully initialized.
-//
 //     If IsInitialized() returns false:
-//
 //     > - [conn.loadSession() called]:
-//
 //     >> - Once the session is available:
-//
-//     >>> - [InitializeByUtls() called]:
-//
-//     >>>> - The InitializeByUtls() method is invoked to initialize the extension based on the loaded session data.
-//
+//     >>> - [InitializeByTLS() called]:
+//     >>>> - The InitializeByTLS() method is invoked to initialize the extension based on the loaded session data.
 //     >>>> - This step prepares the extension for further processing.
 //
 // Marshal Phase:
-//
 //   - [Len() called], [Read() called]:
-//
 //     > - Implementations should marshal the extension into bytes, using placeholder binders to maintain the correct length.
 //
 // Binders Preparation Phase:
-//
 //   - [PatchBuiltHello(hello) called]:
-//
 //     > - The client hello is already marshaled in the "hello.Raw" format.
-//
 //     > - Implementations are expected to update the binders within the marshaled client hello.
-//
 //   - [GetPreSharedKeyCommon() called]:
-//
 //     > - Implementations should gather and provide the final pre-shared key (PSK) related data.
-//
 //     > - This data will be incorporated into both the clientHello and HandshakeState, ensuring that the PSK-related information is properly set and ready for the handshake process.
 type PreSharedKeyExtension interface {
 	// TLSExtension must be implemented by all PreSharedKeyExtension implementations.
 	TLSExtension
 
-	// If false is returned, utls will invoke `InitializeByUtls()` for the necessary initialization.
+	// If false is returned, the client invokes `InitializeByTLS()` for the necessary initialization.
 	Initializable
 
 	SetOmitEmptyPsk(val bool)
 
-	// InitializeByUtls is invoked when IsInitialized() returns false.
+	// InitializeByTLS is invoked when IsInitialized() returns false.
 	// It initializes the extension using a real and valid TLS 1.3 session.
-	InitializeByUtls(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity)
+	InitializeByTLS(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity)
 
 	// GetPreSharedKeyCommon retrieves the final PreSharedKey-related states as defined in PreSharedKeyCommon.
 	GetPreSharedKeyCommon() PreSharedKeyCommon
@@ -99,7 +79,7 @@ func (*UnimplementedPreSharedKeyExtension) IsInitialized() bool {
 	panic("tls: IsInitialized is not implemented for the PreSharedKeyExtension")
 }
 
-func (*UnimplementedPreSharedKeyExtension) InitializeByUtls(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
+func (*UnimplementedPreSharedKeyExtension) InitializeByTLS(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
 	panic("tls: Initialize is not implemented for the PreSharedKeyExtension")
 }
 
@@ -127,9 +107,9 @@ func (*UnimplementedPreSharedKeyExtension) SetOmitEmptyPsk(val bool) {
 	panic("tls: SetOmitEmptyPsk is not implemented for the PreSharedKeyExtension")
 }
 
-// UtlsPreSharedKeyExtension is an extension used to set the PSK extension in the
+// TLSPreSharedKeyExtension is an extension used to set the PSK extension in the
 // ClientHello.
-type UtlsPreSharedKeyExtension struct {
+type TLSPreSharedKeyExtension struct {
 	UnimplementedPreSharedKeyExtension
 	PreSharedKeyCommon
 	cipherSuite  *cipherSuiteTLS13
@@ -138,11 +118,11 @@ type UtlsPreSharedKeyExtension struct {
 	OmitEmptyPsk bool
 }
 
-func (e *UtlsPreSharedKeyExtension) IsInitialized() bool {
+func (e *TLSPreSharedKeyExtension) IsInitialized() bool {
 	return e.Session != nil
 }
 
-func (e *UtlsPreSharedKeyExtension) InitializeByUtls(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
+func (e *TLSPreSharedKeyExtension) InitializeByTLS(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
 	e.Session = session
 	e.EarlySecret = earlySecret
 	e.BinderKey = binderKey
@@ -154,12 +134,12 @@ func (e *UtlsPreSharedKeyExtension) InitializeByUtls(session *SessionState, earl
 	}
 }
 
-func (e *UtlsPreSharedKeyExtension) writeToUConn(uc *UConn) error {
-	uc.HandshakeState.Hello.TicketSupported = true // This doesn't matter though, as utls doesn't care about this field. We write this for consistency.
+func (e *TLSPreSharedKeyExtension) writeToUConn(uc *UConn) error {
+	uc.HandshakeState.Hello.TicketSupported = true // This field is written for consistency.
 	return nil
 }
 
-func (e *UtlsPreSharedKeyExtension) GetPreSharedKeyCommon() PreSharedKeyCommon {
+func (e *TLSPreSharedKeyExtension) GetPreSharedKeyCommon() PreSharedKeyCommon {
 	return e.PreSharedKeyCommon
 }
 
@@ -180,7 +160,7 @@ func pskExtLen(identities []PskIdentity, binders [][]byte) int {
 	return length
 }
 
-func (e *UtlsPreSharedKeyExtension) Len() int {
+func (e *TLSPreSharedKeyExtension) Len() int {
 	if e.Session == nil {
 		return 0
 	}
@@ -250,18 +230,18 @@ func readPskIntoBytes(b []byte, identities []PskIdentity, binders [][]byte) (int
 	return extLen, io.EOF
 }
 
-func (e *UtlsPreSharedKeyExtension) SetOmitEmptyPsk(val bool) {
+func (e *TLSPreSharedKeyExtension) SetOmitEmptyPsk(val bool) {
 	e.OmitEmptyPsk = val
 }
 
-func (e *UtlsPreSharedKeyExtension) Read(b []byte) (int, error) {
+func (e *TLSPreSharedKeyExtension) Read(b []byte) (int, error) {
 	if !e.OmitEmptyPsk && e.Len() == 0 {
 		return 0, ErrEmptyPsk
 	}
 	return readPskIntoBytes(b, e.Identities, e.Binders)
 }
 
-func (e *UtlsPreSharedKeyExtension) PatchBuiltHello(hello *PubClientHelloMsg) error {
+func (e *TLSPreSharedKeyExtension) PatchBuiltHello(hello *PubClientHelloMsg) error {
 	if e.Len() == 0 {
 		return nil
 	}
@@ -307,17 +287,16 @@ func (e *UtlsPreSharedKeyExtension) PatchBuiltHello(hello *PubClientHelloMsg) er
 	return io.EOF
 }
 
-func (e *UtlsPreSharedKeyExtension) Write(b []byte) (int, error) {
+func (e *TLSPreSharedKeyExtension) Write(b []byte) (int, error) {
 	return len(b), nil // ignore the data
 }
 
-func (e *UtlsPreSharedKeyExtension) UnmarshalJSON(_ []byte) error {
+func (e *TLSPreSharedKeyExtension) UnmarshalJSON(_ []byte) error {
 	return nil // ignore the data
 }
 
 // FakePreSharedKeyExtension is an extension used to set the PSK extension in the
 // ClientHello.
-//
 // It does not compute binders based on ClientHello, but uses the binders specified instead.
 // We still need to learn more of the safety
 // of hardcoding both Identities and Binders without recalculating the latter.
@@ -334,8 +313,8 @@ func (e *FakePreSharedKeyExtension) IsInitialized() bool {
 	return e.Identities != nil && e.Binders != nil
 }
 
-func (e *FakePreSharedKeyExtension) InitializeByUtls(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
-	panic("InitializeByUtls failed: don't let utls initialize FakePreSharedKeyExtension; provide your own identities and binders or use UtlsPreSharedKeyExtension")
+func (e *FakePreSharedKeyExtension) InitializeByTLS(session *SessionState, earlySecret []byte, binderKey []byte, identities []PskIdentity) {
+	panic("InitializeByTLS failed: don't let tlsfp initialize FakePreSharedKeyExtension; provide your own identities and binders or use TLSPreSharedKeyExtension")
 }
 
 func (e *FakePreSharedKeyExtension) writeToUConn(uc *UConn) error {
@@ -476,8 +455,8 @@ func (e *FakePreSharedKeyExtension) UnmarshalJSON(data []byte) error {
 
 // type guard
 var (
-	_ PreSharedKeyExtension = (*UtlsPreSharedKeyExtension)(nil)
-	_ TLSExtensionJSON      = (*UtlsPreSharedKeyExtension)(nil)
+	_ PreSharedKeyExtension = (*TLSPreSharedKeyExtension)(nil)
+	_ TLSExtensionJSON      = (*TLSPreSharedKeyExtension)(nil)
 	_ PreSharedKeyExtension = (*FakePreSharedKeyExtension)(nil)
 	_ TLSExtensionJSON      = (*FakePreSharedKeyExtension)(nil)
 	_ TLSExtensionWriter    = (*FakePreSharedKeyExtension)(nil)

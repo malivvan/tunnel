@@ -1,7 +1,3 @@
-// Copyright 2017 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package cryptobyte
 
 import (
@@ -594,7 +590,6 @@ func (s *String) ReadASN1Bytes(out *[]byte, tag asn1.Tag) bool {
 // ReadASN1 reads the contents of a DER-encoded ASN.1 element (not including
 // tag and length bytes) into out, and advances. The element must match the
 // given tag. It reports whether the read was successful.
-//
 // Tags greater than 30 are not supported (i.e. low-tag-number format only).
 func (s *String) ReadASN1(out *String, tag asn1.Tag) bool {
 	var t asn1.Tag
@@ -607,7 +602,6 @@ func (s *String) ReadASN1(out *String, tag asn1.Tag) bool {
 // ReadASN1Element reads the contents of a DER-encoded ASN.1 element (including
 // tag and length bytes) into out, and advances. The element must match the
 // given tag. It reports whether the read was successful.
-//
 // Tags greater than 30 are not supported (i.e. low-tag-number format only).
 func (s *String) ReadASN1Element(out *String, tag asn1.Tag) bool {
 	var t asn1.Tag
@@ -620,7 +614,6 @@ func (s *String) ReadASN1Element(out *String, tag asn1.Tag) bool {
 // ReadAnyASN1 reads the contents of a DER-encoded ASN.1 element (not including
 // tag and length bytes) into out, sets outTag to its tag, and advances.
 // It reports whether the read was successful.
-//
 // Tags greater than 30 are not supported (i.e. low-tag-number format only).
 func (s *String) ReadAnyASN1(out *String, outTag *asn1.Tag) bool {
 	return s.readASN1(out, outTag, true /* skip header */)
@@ -629,7 +622,6 @@ func (s *String) ReadAnyASN1(out *String, outTag *asn1.Tag) bool {
 // ReadAnyASN1Element reads the contents of a DER-encoded ASN.1 element
 // (including tag and length bytes) into out, sets outTag to is tag, and
 // advances. It reports whether the read was successful.
-//
 // Tags greater than 30 are not supported (i.e. low-tag-number format only).
 func (s *String) ReadAnyASN1Element(out *String, outTag *asn1.Tag) bool {
 	return s.readASN1(out, outTag, false /* include header */)
@@ -760,7 +752,6 @@ func (s *String) readASN1(out *String, outTag *asn1.Tag, skipHeader bool) bool {
 
 	if tag&0x1f == 0x1f {
 		// ITU-T X.690 section 8.1.2
-		//
 		// An identifier octet with a tag part of 0x1f indicates a high-tag-number
 		// form identifier with two or more octets. We only support tags less than
 		// 31 (i.e. low-tag-number form, single octet identifier).
@@ -772,7 +763,6 @@ func (s *String) readASN1(out *String, outTag *asn1.Tag, skipHeader bool) bool {
 	}
 
 	// ITU-T X.690 section 8.1.3
-	//
 	// Bit 8 of the first length byte indicates whether the length is short- or
 	// long-form.
 	var length, headerLen uint32 // length includes headerLen

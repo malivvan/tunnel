@@ -1,7 +1,3 @@
-// Copyright 2018 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -122,7 +118,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 	// Abort if the client is doing a fallback and landing lower than what we
 	// support. See RFC 7507, which however does not specify the interaction
 	// with supported_versions. The only difference is that with
-	// supported_versions a client has a chance to attempt a [TLS 1.2, TLS 1.4]
+	// supported_versions a client has a chance to attempt a
 	// handshake in case TLS 1.3 is broken but 1.2 is not. Alas, in that case,
 	// it will have to drop the TLS_FALLBACK_SCSV protection if it falls back to
 	// TLS 1.2, because a TLS 1.3 server would abort here. The situation before
@@ -200,10 +196,8 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 	// First, if a post-quantum key exchange is available, use one. See
 	// draft-ietf-tls-key-share-prediction-01, Section 4 for why this must be
 	// first.
-	//
 	// Second, if the client sent a key share for a group we support, use that,
 	// to avoid a HelloRetryRequest round-trip.
-	//
 	// Finally, pick in our fixed preference order.
 	preferredGroups := c.config.curvePreferences(c.vers)
 	preferredGroups = slices.DeleteFunc(preferredGroups, func(group CurveID) bool {

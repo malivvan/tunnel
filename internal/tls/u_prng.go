@@ -1,14 +1,3 @@
-/*
- * Copyright (c) 2019, Psiphon Inc.
- * All rights reserved.
- *
- * Released under utls licence:
- * https://github.com/refraction-networking/utls/blob/master/LICENSE
- */
-
-// This code is a pared down version of:
-// https://github.com/Psiphon-Labs/psiphon-tunnel-core/blob/158caea562287284cc3fa5fcd1b3c97b1addf659/psiphon/common/prng/prng.go
-
 package tls
 
 import (
@@ -42,7 +31,6 @@ func NewPRNGSeed() (*PRNGSeed, error) {
 
 // newSaltedPRNGSeed creates a new seed derived from an existing seed and a
 // salt. A HKDF is applied to the seed and salt.
-//
 // newSaltedPRNGSeed is intended for use cases where a single seed needs to be
 // used in distinct contexts to produce independent random streams.
 func newSaltedPRNGSeed(seed *PRNGSeed, salt string) (*PRNGSeed, error) {
@@ -57,12 +45,9 @@ func newSaltedPRNGSeed(seed *PRNGSeed, salt string) (*PRNGSeed, error) {
 
 // prng is a seeded, unbiased PRNG based on SHAKE256. that is suitable for use
 // cases such as obfuscation. Seeding is based on crypto/rand.Read.
-//
 // This PRNG is _not_ for security use cases including production cryptographic
 // key generation.
-//
 // It is safe to make concurrent calls to a PRNG instance.
-//
 // PRNG conforms to io.Reader and math/rand.Source, with additional helper
 // functions.
 type prng struct {
@@ -140,7 +125,6 @@ func (p *prng) Seed(_ int64) {
 // is equally likely to be true or false. If the weight
 // is 1.0, the outcome is always true, and if the
 // weight is 0.0, the outcome is always false.
-//
 // Input weights > 1.0 are treated as 1.0.
 func (p *prng) FlipWeightedCoin(weight float64) bool {
 	if weight > 1.0 {

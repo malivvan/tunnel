@@ -1,7 +1,3 @@
-// Copyright 2018 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -54,7 +50,7 @@ type keySharePrivateKeys struct {
 	curveID    CurveID
 	ecdhe      *ecdh.PrivateKey
 	mlkem      *mlkem.DecapsulationKey768
-	mlkemEcdhe *ecdh.PrivateKey // [uTLS] seperate ecdhe key for pq keyshare in line with Chrome, instead of reusing ecdhe key like stdlib
+	mlkemEcdhe *ecdh.PrivateKey //  seperate ecdhe key for pq keyshare in line with Chrome, instead of reusing ecdhe key like stdlib
 	// [FIX] Add this field
 	keys map[CurveID]*ecdh.PrivateKey
 }

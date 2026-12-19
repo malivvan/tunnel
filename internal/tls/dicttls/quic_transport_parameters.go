@@ -21,9 +21,9 @@ const (
 	QUICTransportParameter_active_connection_id_limit          uint64 = 0x0e
 	QUICTransportParameter_initial_source_connection_id        uint64 = 0x0f
 	QUICTransportParameter_retry_source_connection_id          uint64 = 0x10
-	QUICTransportParameter_version_information                 uint64 = 0x11   // RFC9368
-	QUICTransportParameter_max_datagram_frame_size             uint64 = 0x20   // RFC9221
-	QUICTransportParameter_discard                             uint64 = 0x173e // David_Schinazi: Receiver silently discards. https://github.com/quicwg/base-drafts/wiki/Quantum-Readiness-test
+	QUICTransportParameter_version_information                 uint64 = 0x11 // RFC9368
+	QUICTransportParameter_max_datagram_frame_size             uint64 = 0x20 // RFC9221
+	QUICTransportParameter_discard                             uint64 = 0x173e
 	QUICTransportParameter_google_handshake_message            uint64 = 0x26ab // Google: Used to carry Google internal handshake message
 	QUICTransportParameter_grease_quic_bit                     uint64 = 0x2ab2 // RFC9287
 	QUICTransportParameter_initial_rtt                         uint64 = 0x3127 // Google: Initial RTT in microseconds

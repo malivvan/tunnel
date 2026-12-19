@@ -1,7 +1,3 @@
-// Copyright 2010 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -46,7 +42,6 @@ var (
 // CipherSuites returns a list of cipher suites currently implemented by this
 // package, excluding those with security issues, which are returned by
 // [InsecureCipherSuites].
-//
 // The list is sorted by ID. Note that the default cipher suites selected by
 // this package might depend on logic that can't be captured by a static list,
 // and might not match those returned by this function.
@@ -71,7 +66,6 @@ func CipherSuites() []*CipherSuite {
 
 // InsecureCipherSuites returns a list of cipher suites currently implemented by
 // this package and which have security issues.
-//
 // Most applications should not use the cipher suites in this list, and should
 // only use those returned by [CipherSuites].
 func InsecureCipherSuites() []*CipherSuite {
@@ -202,10 +196,8 @@ type cipherSuiteTLS13 struct {
 // Notable members of the hall of shame include:
 //
 //	-
-//	- github.com/sagernet/quic-go
 //
 // Do not remove or change the type signature.
-// See go.dev/issue/67401.
 //
 //go:linkname cipherSuitesTLS13
 var cipherSuitesTLS13 = []*cipherSuiteTLS13{ // TODO: replace with a map.
@@ -216,66 +208,39 @@ var cipherSuitesTLS13 = []*cipherSuiteTLS13{ // TODO: replace with a map.
 
 // cipherSuitesPreferenceOrder is the order in which we'll select (on the
 // server) or advertise (on the client) TLS 1.0–1.2 cipher suites.
-//
 // Cipher suites are filtered but not reordered based on the application and
 // peer's preferences, meaning we'll never select a suite lower in this list if
 // any higher one is available. This makes it more defensible to keep weaker
 // cipher suites enabled, especially on the server side where we get the last
 // word, since there are no known downgrade attacks on cipher suites selection.
-//
 // The list is sorted by applying the following priority rules, stopping at the
 // first (most important) applicable one:
-//
 //   - Anything else comes before RC4
-//
-//     RC4 has practically exploitable biases. See https://www.rc4nomore.com.
-//
 //   - Anything else comes before CBC_SHA256
-//
 //     SHA-256 variants of the CBC ciphersuites don't implement any Lucky13
-//     countermeasures. See https://www.isg.rhul.ac.uk/tls/Lucky13.html and
-//     https://www.imperialviolet.org/2013/02/04/luckythirteen.html.
-//
 //   - Anything else comes before 3DES
-//
 //     3DES has 64-bit blocks, which makes it fundamentally susceptible to
-//     birthday attacks. See https://sweet32.info.
-//
 //   - ECDHE comes before anything else
-//
 //     Once we got the broken stuff out of the way, the most important
 //     property a cipher suite can have is forward secrecy. We don't
 //     implement FFDHE, so that means ECDHE.
-//
 //   - AEADs come before CBC ciphers
-//
 //     Even with Lucky13 countermeasures, MAC-then-Encrypt CBC cipher suites
 //     are fundamentally fragile, and suffered from an endless sequence of
-//     padding oracle attacks. See https://eprint.iacr.org/2015/1129,
-//     https://www.imperialviolet.org/2014/12/08/poodleagain.html, and
-//     https://blog.cloudflare.com/yet-another-padding-oracle-in-openssl-cbc-ciphersuites/.
-//
 //   - AES comes before ChaCha20
-//
 //     When AES hardware is available, AES-128-GCM and AES-256-GCM are faster
 //     than ChaCha20Poly1305.
-//
 //     When AES hardware is not available, AES-128-GCM is one or more of: much
 //     slower, way more complex, and less safe (because not constant time)
 //     than ChaCha20Poly1305.
-//
 //     We use this list if we think both peers have AES hardware, and
 //     cipherSuitesPreferenceOrderNoAES otherwise.
-//
 //   - AES-128 comes before AES-256
-//
 //     The only potential advantages of AES-256 are better multi-target
 //     margins, and hypothetical post-quantum properties. Neither apply to
 //     TLS, and AES-256 is slower due to its four extra rounds (which don't
 //     contribute to the advantages above).
-//
 //   - ECDSA comes before RSA
-//
 //     The relative order of ECDSA and RSA cipher suites doesn't matter,
 //     as they depend on the certificate. Pick one to get a stable order.
 var cipherSuitesPreferenceOrder = []uint16{
@@ -521,10 +486,8 @@ func aeadAESGCM(key, noncePrefix []byte) aead {
 		aead, err = boring.NewGCMTLS(aes)
 	} else {
 		boring.Unreachable()
-		// [uTLS] SECTION BEGIN
 		// aead, err = gcm.NewGCMForTLS12(aes.(*fipsaes.Block))
 		aead, err = cipher.NewGCM(aes)
-		// [uTLS] SECTION END
 	}
 	if err != nil {
 		panic(err)
@@ -535,14 +498,8 @@ func aeadAESGCM(key, noncePrefix []byte) aead {
 	return ret
 }
 
-// aeadAESGCMTLS13 should be an internal detail,
-// but widely used packages access it using linkname.
-// Notable members of the hall of shame include:
-//   - github.com/xtls/xray-core
-//   - github.com/v2fly/v2ray-core
-//
-// Do not remove or change the type signature.
-// See go.dev/issue/67401.
+// aeadAESGCMTLS13 is an internal detail accessed by other packages using
+// linkname. Do not remove or change the type signature.
 //
 //go:linkname aeadAESGCMTLS13
 func aeadAESGCMTLS13(key, nonceMask []byte) aead {
@@ -558,10 +515,8 @@ func aeadAESGCMTLS13(key, nonceMask []byte) aead {
 		aead, err = boring.NewGCMTLS13(aes)
 	} else {
 		boring.Unreachable()
-		// [uTLS] SECTION BEGIN
 		// aead, err = gcm.NewGCMForTLS13(aes.(*fipsaes.Block))
 		aead, err = cipher.NewGCM(aes)
-		// [uTLS] SECTION END
 	}
 	if err != nil {
 		panic(err)
@@ -653,7 +608,7 @@ func mutualCipherSuite(have []uint16, want uint16) *cipherSuite {
 }
 
 func cipherSuiteByID(id uint16) *cipherSuite {
-	for _, cipherSuite := range utlsSupportedCipherSuites {
+	for _, cipherSuite := range tlsfpSupportedCipherSuites {
 		if cipherSuite.id == id {
 			return cipherSuite
 		}
@@ -681,7 +636,6 @@ func cipherSuiteTLS13ByID(id uint16) *cipherSuiteTLS13 {
 
 // A list of cipher suite IDs that are, or have been, implemented by this
 // package.
-//
 // See https://www.iana.org/assignments/tls-parameters/tls-parameters.xml
 const (
 	// TLS 1.0 - 1.2 cipher suites.

@@ -1,7 +1,3 @@
-// Copyright 2017 Google Inc. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -15,12 +11,11 @@ import (
 
 // ClientHandshakeState includes both TLS 1.3-only and TLS 1.2-only states,
 // only one of them will be used, depending on negotiated version.
-//
 // ClientHandshakeState will be converted into and from either
 //   - clientHandshakeState      (TLS 1.2)
 //   - clientHandshakeStateTLS13 (TLS 1.3)
 //
-// uTLS will call .handshake() on one of these private internal states,
+// TLS will call .handshake() on one of these private internal states,
 // to perform TLS handshake using standard internal/tls implementation.
 type PubClientHandshakeState struct {
 	C            *Conn
@@ -187,7 +182,7 @@ func (chs12 *clientHandshakeState) toPublic12() *PubClientHandshakeState {
 // }
 
 type CertificateRequestMsgTLS13 struct {
-	// Deprecated: internal/tls no longer use this variable. This field won't be read or used by utls, but will still be populated.
+	// Deprecated: this variable is retained for compatibility and populated for callers.
 	// Support may be removed in the future.
 	Raw []byte
 
@@ -363,7 +358,7 @@ type PubClientHelloMsg struct {
 	ServerName                   string
 	OcspStapling                 bool
 	Scts                         bool
-	Ems                          bool // [uTLS] actually implemented due to its prevalence
+	Ems                          bool //  actually implemented due to its prevalence
 	SupportedCurves              []CurveID
 	SupportedPoints              []uint8
 	TicketSupported              bool
@@ -693,7 +688,7 @@ func MakeClientSessionState(
 	MasterSecret []byte,
 	ServerCertificates []*x509.Certificate,
 	VerifiedChains [][]*x509.Certificate) *ClientSessionState {
-	// TODO: Add EMS to this constructor in uTLS v2
+	// TODO: Add EMS to this constructor in TLS v2
 	css := &ClientSessionState{
 		session: &SessionState{
 			version:          Vers,
@@ -820,7 +815,7 @@ type TicketKeys []TicketKey
 type ticketKeys []ticketKey
 
 func TicketKeyFromBytes(b [32]byte) TicketKey {
-	// [uTLS]
+
 	// empty config is required
 	config := &Config{}
 	tk := config.ticketKeyFromBytes(b)

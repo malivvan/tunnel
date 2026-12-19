@@ -152,7 +152,7 @@ func TestDialErrors(t *testing.T) {
 		t.Fatal("expected dial error on closed port")
 	}
 
-	// wss against a plain TCP server must fail during the uTLS handshake.
+	// wss against a plain TCP server must fail during the TLS handshake.
 	plainLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

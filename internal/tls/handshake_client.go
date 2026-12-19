@@ -1,7 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -41,7 +37,7 @@ type clientHandshakeState struct {
 	session      *SessionState // the session being resumed
 	ticket       []byte        // a fresh ticket received during this handshake
 
-	uconn *UConn // [uTLS]
+	uconn *UConn
 }
 
 var testingOnlyForceClientHelloSignatureAlgorithms []SignatureScheme
@@ -49,11 +45,9 @@ var testingOnlyForceClientHelloSignatureAlgorithms []SignatureScheme
 func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echClientContext, error) {
 	config := c.config
 
-	// [UTLS SECTION START]
 	if len(config.ServerName) == 0 && !config.InsecureSkipVerify && len(config.InsecureServerNameToVerify) == 0 {
 		return nil, nil, nil, errors.New("tls: at least one of ServerName, InsecureSkipVerify or InsecureServerNameToVerify must be specified in the tls.Config")
 	}
-	// [UTLS SECTION END]
 
 	nextProtosLength := 0
 	for _, proto := range config.NextProtos {
@@ -127,7 +121,6 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echCli
 	// A random session ID is used to detect when the server accepted a ticket
 	// and is resuming a session (see RFC 5077). In TLS 1.3, it's always set as
 	// a compatibility measure (see RFC 8446, Section 4.1.2).
-	//
 	// The session ID is not set for Quic connections (see RFC 9001, Section 8.4).
 	if c.quic == nil {
 		hello.sessionId = make([]byte, 32)
@@ -290,7 +283,6 @@ func (c *Conn) clientHandshake(ctx context.Context) (err error) {
 		defer func() {
 			// If we got a handshake failure when resuming a session, throw away
 			// the session ticket. See RFC 5077, Section 3.2.
-			//
 			// RFC 8446 makes no mention of dropping tickets on failure, but it
 			// does require servers to abort on invalid binders, so we need to
 			// delete tickets to recover from a corrupted PSK.
@@ -316,7 +308,6 @@ func (c *Conn) clientHandshake(ctx context.Context) (err error) {
 			return errors.New("tls: short read from Rand: " + err.Error())
 		}
 
-		// NOTE: we don't do PSK GREASE, in line with boringssl, it's meant to
 		// work around _possibly_ broken middleboxes, but there is little-to-no
 		// evidence that this is actually a problem.
 
@@ -396,12 +387,12 @@ func (c *Conn) clientHandshake(ctx context.Context) (err error) {
 
 func (c *Conn) loadSession(hello *clientHelloMsg) (
 	session *SessionState, earlySecret *tls13.EarlySecret, binderKey []byte, err error) {
-	// [UTLS SECTION START]
-	if c.utls.sessionController != nil {
-		c.utls.sessionController.onEnterLoadSessionCheck()
-		defer c.utls.sessionController.onLoadSessionReturn()
+
+	if c.tlsfp.sessionController != nil {
+		c.tlsfp.sessionController.onEnterLoadSessionCheck()
+		defer c.tlsfp.sessionController.onLoadSessionReturn()
 	}
-	// [UTLS SECTION END]
+
 	if c.config.SessionTicketsDisabled || c.config.ClientSessionCache == nil {
 		return nil, nil, nil, nil
 	}
@@ -451,7 +442,7 @@ func (c *Conn) loadSession(hello *clientHelloMsg) (
 	// Check that the cached server certificate is not expired, and that it's
 	// valid for the ServerName. This should be ensured by the cache key, but
 	// protect the application from a faulty ClientSessionCache implementation.
-	// [UTLS SECTION START]
+
 	if !c.config.InsecureSkipTimeVerify {
 		if c.config.time().After(session.peerCertificates[0].NotAfter) {
 			// Expired certificate, delete the entry.
@@ -459,13 +450,13 @@ func (c *Conn) loadSession(hello *clientHelloMsg) (
 			return nil, nil, nil, nil
 		}
 	}
-	// [UTLS SECTION END]
+
 	if !c.config.InsecureSkipVerify {
 		if len(session.verifiedChains) == 0 {
 			// The original connection had InsecureSkipVerify, while this doesn't.
 			return nil, nil, nil, nil
 		}
-		// [UTLS SECTION START]
+
 		var dnsName string
 		if len(c.config.InsecureServerNameToVerify) == 0 {
 			dnsName = c.config.ServerName
@@ -477,7 +468,7 @@ func (c *Conn) loadSession(hello *clientHelloMsg) (
 				return nil, nil, nil, nil
 			}
 		}
-		// [UTLS SECTION END]
+
 	}
 
 	if session.version != VersionTLS13 {
@@ -544,11 +535,11 @@ func (c *Conn) loadSession(hello *clientHelloMsg) (
 	// Compute the PSK binders. See RFC 8446, Section 4.2.11.2.
 	earlySecret = tls13.NewEarlySecret(cipherSuite.hash.New, session.secret)
 	binderKey = earlySecret.ResumptionBinderKey()
-	// [UTLS SECTION START]
-	if c.utls.sessionController != nil && !c.utls.sessionController.shouldLoadSessionWriteBinders() {
+
+	if c.tlsfp.sessionController != nil && !c.tlsfp.sessionController.shouldLoadSessionWriteBinders() {
 		return
 	}
-	// [UTLS SECTION END]
+
 	transcript := cipherSuite.hash.New()
 	if err := computeAndUpdatePSK(hello, binderKey, transcript, cipherSuite.finishedHash); err != nil {
 		return nil, nil, nil, err
@@ -669,7 +660,6 @@ func (hs *clientHandshakeState) pickCipherSuite() error {
 		return errors.New("tls: server chose an unconfigured cipher suite")
 	}
 
-	// [UTLS SECTION START]
 	// if hs.c.config.CipherSuites == nil && !fips140tls.Required() && rsaKexCiphers[hs.suite.id] {
 	// 	tlsrsakex.Value() // ensure godebug is initialized
 	// 	tlsrsakex.IncNonDefault()
@@ -678,7 +668,6 @@ func (hs *clientHandshakeState) pickCipherSuite() error {
 	// 	tls3des.Value() // ensure godebug is initialized
 	// 	tls3des.IncNonDefault()
 	// }
-	// [UTLS SECTION END]
 
 	hs.c.cipherSuite = hs.suite.id
 	return nil
@@ -734,8 +723,6 @@ func (hs *clientHandshakeState) doFullHandshake() error {
 		// This is a renegotiation handshake. We require that the
 		// server's identity (i.e. leaf certificate) is unchanged and
 		// thus any previous trust decision is still valid.
-		//
-		// See https://mitls.org/pages/attacks/3SHAKE for the
 		// motivation behind this requirement.
 		if !bytes.Equal(c.peerCertificates[0].Raw, certMsg.certificates[0]) {
 			c.sendAlert(alertBadCertificate)
@@ -1073,11 +1060,11 @@ func (hs *clientHandshakeState) saveSessionTicket() error {
 	session.ticket = hs.ticket
 
 	cs := &ClientSessionState{session: session}
-	// [UTLS BEGIN]
+
 	if c.config.ClientSessionCache != nil { // skip saving session if cache is nil
 		c.config.ClientSessionCache.Put(cacheKey, cs)
 	}
-	// [UTLS END]
+
 	return nil
 }
 
@@ -1101,10 +1088,10 @@ func (hs *clientHandshakeState) sendFinished(out []byte) error {
 // to verify the signatures of during a TLS handshake.
 const defaultMaxRSAKeySize = 8192
 
-// var tlsmaxrsasize = godebug.New("tlsmaxrsasize") // [uTLS] unused
+// var tlsmaxrsasize = godebug.New("tlsmaxrsasize") //  unused
 
 func checkKeySize(n int) (max int, ok bool) {
-	// [uTLS SECTION START]
+
 	// Disable the unsupported godebug package
 	// if v := tlsmaxrsasize.Value(); v != "" {
 	// 	if max, err := strconv.Atoi(v); err == nil {
@@ -1114,7 +1101,7 @@ func checkKeySize(n int) (max int, ok bool) {
 	// 		return max, n <= max
 	// 	}
 	// }
-	// [uTLS SECTION END]
+
 	return defaultMaxRSAKeySize, n <= defaultMaxRSAKeySize
 }
 
@@ -1151,11 +1138,10 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 			opts := x509.VerifyOptions{
 				Roots:       c.config.RootCAs,
 				CurrentTime: c.config.time(),
-				// DNSName:       c.serverName, // [uTLS]
+				// DNSName:       c.serverName, //
 				Intermediates: x509.NewCertPool(),
 			}
 
-			// [UTLS SECTION START]
 			if c.config.InsecureSkipTimeVerify {
 				opts.CurrentTime = certs[0].NotAfter
 			}
@@ -1165,7 +1151,6 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 			} else if c.config.InsecureServerNameToVerify != "*" {
 				opts.DNSName = c.config.InsecureServerNameToVerify
 			}
-			// [UTLS SECTION END]
 
 			for _, cert := range certs[1:] {
 				opts.Intermediates.AddCert(cert)
@@ -1183,11 +1168,11 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 			}
 		}
 	} else if !c.config.InsecureSkipVerify {
-		// [UTLS SECTION START]
+
 		opts := x509.VerifyOptions{
 			Roots:       c.config.RootCAs,
 			CurrentTime: c.config.time(),
-			// DNSName:       c.serverName, // [uTLS]
+			// DNSName:       c.serverName, //
 			Intermediates: x509.NewCertPool(),
 		}
 
@@ -1200,7 +1185,6 @@ func (c *Conn) verifyServerCertificate(certificates [][]byte) error {
 		} else if c.config.InsecureServerNameToVerify != "*" {
 			opts.DNSName = c.config.InsecureServerNameToVerify
 		}
-		// [UTLS SECTION END]
 
 		for _, cert := range certs[1:] {
 			opts.Intermediates.AddCert(cert)

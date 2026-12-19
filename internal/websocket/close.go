@@ -18,9 +18,7 @@ import (
 type StatusCode int
 
 // https://www.iana.org/assignments/websocket/websocket.xhtml#close-code-number
-//
 // These are only the status codes defined by the protocol.
-//
 // You can define custom codes in the 3000-4999 range.
 // The 3000-3999 range is reserved for use by libraries, frameworks and applications.
 // The 4000-4999 range is reserved for private use.
@@ -59,7 +57,6 @@ const (
 )
 
 // CloseError is returned when the connection is closed with a status and reason.
-//
 // Use Go 1.13's errors.As to check for this error.
 // Also see the CloseStatus helper.
 type CloseError struct {
@@ -73,7 +70,6 @@ func (ce CloseError) Error() string {
 
 // CloseStatus is a convenience wrapper around Go 1.13's errors.As to grab
 // the status code from a CloseError.
-//
 // -1 will be returned if the passed error is nil or not a CloseError.
 func CloseStatus(err error) StatusCode {
 	var ce CloseError
@@ -84,16 +80,12 @@ func CloseStatus(err error) StatusCode {
 }
 
 // Close performs the WebSocket close handshake with the given status code and reason.
-//
 // It will write a WebSocket close frame with a timeout of 5s and then wait 5s for
 // the peer to send a close frame.
 // All data messages received from the peer during the close handshake will be discarded.
-//
 // The connection can only be closed once. Additional calls to Close
 // are no-ops.
-//
 // The maximum length of reason must be 125 bytes. Avoid sending a dynamic reason.
-//
 // Close will unblock all goroutines interacting with the connection once
 // complete.
 func (c *Conn) Close(code StatusCode, reason string) (err error) {

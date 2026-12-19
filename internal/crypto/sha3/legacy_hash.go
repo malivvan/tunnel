@@ -1,7 +1,3 @@
-// Copyright 2014 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package sha3
 
 // This implementation is only used for NewLegacyKeccak256 and
@@ -27,7 +23,6 @@ const (
 )
 
 // NewLegacyKeccak256 creates a new Keccak-256 hash.
-//
 // Only use this function if you require compatibility with an existing cryptosystem
 // that uses non-standard padding. All other users should use New256 instead.
 func NewLegacyKeccak256() hash.Hash {
@@ -35,7 +30,6 @@ func NewLegacyKeccak256() hash.Hash {
 }
 
 // NewLegacyKeccak512 creates a new Keccak-512 hash.
-//
 // Only use this function if you require compatibility with an existing cryptosystem
 // that uses non-standard padding. All other users should use New512 instead.
 func NewLegacyKeccak512() hash.Hash {

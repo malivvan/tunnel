@@ -9,7 +9,7 @@ func TestRoundTripLevelFastest(t *testing.T) {
 	inputs := [][]byte{
 		nil,
 		[]byte("short"),
-		bytes.Repeat([]byte("minlz block compression round trip data "), 64),
+		bytes.Repeat([]byte("compress block compression round trip data "), 64),
 		bytes.Repeat([]byte("abcdefghij0123456789"), 3),
 	}
 	for _, in := range inputs {
@@ -28,9 +28,9 @@ func TestRoundTripLevelFastest(t *testing.T) {
 		if err != nil || n != len(in) {
 			t.Fatalf("DecodedLen = %d, %v; want %d", n, err, len(in))
 		}
-		ok, size, err := IsMinLZ(enc)
+		ok, size, err := IsCompressed(enc)
 		if err != nil || !ok || size != len(in) {
-			t.Fatalf("IsMinLZ = %v, %d, %v", ok, size, err)
+			t.Fatalf("IsCompressed = %v, %d, %v", ok, size, err)
 		}
 	}
 }

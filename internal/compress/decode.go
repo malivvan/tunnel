@@ -9,22 +9,22 @@ import (
 const decodeErrCodeCorrupt = 1
 
 var (
-	ErrCorrupt      = errors.New("minlz: corrupt input")
-	ErrCRC          = errors.New("minlz: corrupt input, crc mismatch")
-	ErrTooLarge     = errors.New("minlz: decoded block is too large")
-	ErrUnsupported  = errors.New("minlz: unsupported input")
-	ErrInvalidLevel = errors.New("minlz: invalid compression level")
+	ErrCorrupt      = errors.New("compress: corrupt input")
+	ErrCRC          = errors.New("compress: corrupt input, crc mismatch")
+	ErrTooLarge     = errors.New("compress: decoded block is too large")
+	ErrUnsupported  = errors.New("compress: unsupported input")
+	ErrInvalidLevel = errors.New("compress: invalid compression level")
 )
 
 func Decode(dst, src []byte) ([]byte, error) {
-	isMLZ, lits, simd, block, dLen, err := isMinLZ(src)
+	isCompressed, lits, simd, block, dLen, err := isCompressedBlock(src)
 	if err != nil {
 		return nil, err
 	}
 	if lits {
 		return append(dst[:0], block...), nil
 	}
-	if !isMLZ || simd {
+	if !isCompressed || simd {
 		return nil, ErrUnsupported
 	}
 	if dLen <= cap(dst) {
@@ -32,7 +32,7 @@ func Decode(dst, src []byte) ([]byte, error) {
 	} else {
 		dst = make([]byte, dLen)
 	}
-	if minLZDecodeGo(dst, block) != 0 {
+	if decodeBlockGo(dst, block) != 0 {
 		return dst, ErrCorrupt
 	}
 	return dst, nil
@@ -59,16 +59,16 @@ func AppendDecoded(dst, src []byte) ([]byte, error) {
 }
 
 func DecodedLen(src []byte) (int, error) {
-	_, _, _, _, v, err := isMinLZ(src)
+	_, _, _, _, v, err := isCompressedBlock(src)
 	return v, err
 }
 
-func IsMinLZ(src []byte) (ok bool, size int, err error) {
-	ok, _, _, _, size, err = isMinLZ(src)
+func IsCompressed(src []byte) (ok bool, size int, err error) {
+	ok, _, _, _, size, err = isCompressedBlock(src)
 	return
 }
 
-func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err error) {
+func isCompressedBlock(src []byte) (ok, literals, simd bool, block []byte, size int, err error) {
 	if len(src) <= 1 {
 		if len(src) == 0 {
 			err = ErrCorrupt
@@ -79,7 +79,6 @@ func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err e
 		}
 	}
 	if src[0] != 0 {
-		// Legacy Snappy/S2 blocks are not supported.
 		return false, false, false, src, 0, ErrUnsupported
 	}
 	src = src[1:]
@@ -119,7 +118,7 @@ func decodedLen(src []byte) (blockLen, headerLen int, err error) {
 	return int(v), n, nil
 }
 
-func minLZDecodeGo(dst, src []byte) int {
+func decodeBlockGo(dst, src []byte) int {
 	const debug = debugDecode
 	const debugErrors = false || debug
 	if debug {
@@ -288,9 +287,7 @@ func minLZDecodeGo(dst, src []byte) int {
 
 		// Unlike the built-in copy function, this byte-by-byte copy always runs
 		// forwards, even if the slices overlap. Conceptually, this is:
-		//
 		// d += forwardCopy(dst[d:d+length], dst[d-offset:])
-		//
 		// We align the slices into a and b and show the compiler they are the same size.
 		// This allows the loop to run without bounds checks.
 		a := dst[d : d+length]
@@ -540,9 +537,7 @@ func minLZDecodeGo(dst, src []byte) int {
 
 		// Unlike the built-in copy function, this byte-by-byte copy always runs
 		// forwards, even if the slices overlap. Conceptually, this is:
-		//
 		// d += forwardCopy(dst[d:d+length], dst[d-offset:])
-		//
 		// We align the slices into a and b and show the compiler they are the same size.
 		// This allows the loop to run without bounds checks.
 		a := dst[d : d+length]

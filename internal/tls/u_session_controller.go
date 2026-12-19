@@ -11,7 +11,7 @@ import (
 type LoadSessionTrackerState int
 
 const NeverCalled LoadSessionTrackerState = 0
-const UtlsAboutToCall LoadSessionTrackerState = 1
+const TLSAboutToCall LoadSessionTrackerState = 1
 const CalledByULoadSession LoadSessionTrackerState = 2
 const CalledByGoTLS LoadSessionTrackerState = 3
 
@@ -25,9 +25,7 @@ const PskExtInitialized sessionControllerState = 3
 const PskExtAllSet sessionControllerState = 4
 
 // sessionController is responsible for managing and controlling all session related states. It manages the lifecycle of the session ticket extension and the psk extension, including initialization, removal if the client hello spec doesn't contain any of them, and setting the prepared state to the client hello.
-//
 // Users should never directly modify the underlying state. Violations will result in undefined behaviors.
-//
 // Users should never construct sessionController by themselves, use the function `newSessionController` instead.
 type sessionController struct {
 	// sessionTicketExt logically owns the session ticket extension
@@ -96,11 +94,11 @@ func (s *sessionController) shouldLoadSession() shouldLoadSessionResult {
 	return shouldLoad
 }
 
-// utlsAboutToLoadSession updates the loadSessionTracker to `UtlsAboutToCall` to signal the initiation of a session loading operation,
-// provided that the preconditions are met. If the preconditions are not met (due to incorrect utls implementation), this function triggers a panic.
-func (s *sessionController) utlsAboutToLoadSession() {
+// tlsfpAboutToLoadSession updates the loadSessionTracker to `TLSAboutToCall` to signal the initiation of a session loading operation,
+// provided that the preconditions are met. If the preconditions are not met, this function triggers a panic.
+func (s *sessionController) tlsfpAboutToLoadSession() {
 	uAssert(s.state == NoSession && !s.locked, "tls: aboutToLoadSession failed: must only load session when the session of the client hello is not locked and when there's currently no session")
-	s.loadSessionTracker = UtlsAboutToCall
+	s.loadSessionTracker = TLSAboutToCall
 }
 
 func (s *sessionController) assertHelloNotBuilt(caller string) {
@@ -131,7 +129,7 @@ func (s *sessionController) assertCanSkip(caller, extensionName string) {
 
 // finalCheck performs a comprehensive check on the updated state to ensure the correctness of the changes.
 // If the checks pass successfully, the sessionController's state will be locked.
-// Any failure in passing the tests indicates incorrect implementations in the utls, which will result in triggering a panic.
+// Any failure in passing the tests triggers a panic.
 // Refer to the documentation for the `locked` field for more detailed information.
 func (s *sessionController) finalCheck() {
 	s.assertControllerState("SessionController.finalCheck", PskExtAllSet, SessionTicketExtAllSet, NoSession)
@@ -155,7 +153,7 @@ func (s *sessionController) initSessionTicketExt(session *SessionState, ticket [
 		return
 	}
 	initializationGuard(s.sessionTicketExt, func(e ISessionTicketExtension) {
-		s.sessionTicketExt.InitializeByUtls(session, ticket)
+		s.sessionTicketExt.InitializeByTLS(session, ticket)
 	})
 	s.state = SessionTicketExtInitialized
 }
@@ -179,7 +177,7 @@ func (s *sessionController) initPskExt(session *SessionState, earlySecret *tls13
 				ObfuscatedTicketAge: private.obfuscatedTicketAge,
 			}
 		})
-		e.InitializeByUtls(session, earlySecret.Secret(), binderKey, publicPskIdentities)
+		e.InitializeByTLS(session, earlySecret.Secret(), binderKey, publicPskIdentities)
 	})
 
 	s.state = PskExtInitialized
@@ -239,19 +237,18 @@ func (s *sessionController) overrideExtension(extension Initializable, override 
 	return nil
 }
 
-// overridePskExt allows the user of utls to customize the psk extension.
+// overridePskExt allows the caller to customize the psk extension.
 func (s *sessionController) overridePskExt(pskExt PreSharedKeyExtension) error {
 	return s.overrideExtension(pskExt, func() { s.pskExtension = pskExt }, PskExtInitialized)
 }
 
-// overridePskExt allows the user of utls to customize the session ticket extension.
+// overrideSessionTicketExt allows the caller to customize the session ticket extension.
 func (s *sessionController) overrideSessionTicketExt(sessionTicketExt ISessionTicketExtension) error {
 	return s.overrideExtension(sessionTicketExt, func() { s.sessionTicketExt = sessionTicketExt }, SessionTicketExtInitialized)
 }
 
 // syncSessionExts synchronizes the sessionController with the session-related
 // extensions from the extension list after applying client hello specs.
-//
 //   - If the extension list is missing the session ticket extension or PSK
 //     extension, owned extensions are dropped and states are reset.
 //   - If the user provides a session ticket extension or PSK extension, the
@@ -316,11 +313,11 @@ func (s *sessionController) syncSessionExts() error {
 }
 
 // onEnterLoadSessionCheck is intended to be invoked upon entering the `conn.loadSession` function.
-// It is designed to ensure the correctness of the utls implementation. If the utls implementation is found to be incorrect, this function will trigger a panic.
+// It validates the implementation and panics on incorrect state.
 func (s *sessionController) onEnterLoadSessionCheck() {
 	uAssert(!s.locked, "tls: LoadSessionCoordinator.onEnterLoadSessionCheck failed: session is set and locked, no call to loadSession is allowed")
 	switch s.loadSessionTracker {
-	case UtlsAboutToCall, NeverCalled:
+	case TLSAboutToCall, NeverCalled:
 		s.callingLoadSession = true
 	case CalledByULoadSession, CalledByGoTLS:
 		panic("tls: LoadSessionCoordinator.onEnterLoadSessionCheck failed: you must not call loadSession() twice")
@@ -330,14 +327,13 @@ func (s *sessionController) onEnterLoadSessionCheck() {
 }
 
 // onLoadSessionReturn is intended to be invoked upon returning from the `conn.loadSession` function.
-// It serves as a validation step for the correctness of the underlying utls implementation.
-// If the utls implementation is incorrect, this function will trigger a panic.
+// It validates the underlying implementation and panics on incorrect state.
 func (s *sessionController) onLoadSessionReturn() {
 	uAssert(s.callingLoadSession, "tls: LoadSessionCoordinator.onLoadSessionReturn failed: it's not loading sessions, perhaps this function is not being called by loadSession.")
 	switch s.loadSessionTracker {
 	case NeverCalled:
 		s.loadSessionTracker = CalledByGoTLS
-	case UtlsAboutToCall:
+	case TLSAboutToCall:
 		s.loadSessionTracker = CalledByULoadSession
 	default:
 		panic("tls: LoadSessionCoordinator.onLoadSessionReturn failed: unimplemented state")
@@ -345,7 +341,7 @@ func (s *sessionController) onLoadSessionReturn() {
 	s.callingLoadSession = false
 }
 
-// shouldLoadSessionWriteBinders checks if `conn.loadSession` should proceed to write binders and marshal the client hello. If the utls implementation
+// shouldLoadSessionWriteBinders checks if `conn.loadSession` should proceed to write binders and marshal the client hello. If the implementation
 // is incorrect, this function will trigger a panic.
 func (s *sessionController) shouldLoadSessionWriteBinders() bool {
 	uAssert(s.callingLoadSession, "tls: shouldWriteBinders failed: LoadSessionCoordinator isn't loading sessions, perhaps this function is not being called by loadSession.")
@@ -353,7 +349,7 @@ func (s *sessionController) shouldLoadSessionWriteBinders() bool {
 	switch s.loadSessionTracker {
 	case NeverCalled:
 		return true
-	case UtlsAboutToCall:
+	case TLSAboutToCall:
 		return false
 	default:
 		panic("tls: shouldWriteBinders failed: unimplemented state")

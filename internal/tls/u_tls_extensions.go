@@ -1,7 +1,3 @@
-// Copyright 2017 Google Inc. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package tls
 
 import (
@@ -35,8 +31,8 @@ func ExtensionFromID(id uint16) TLSExtension {
 		return &StatusRequestV2Extension{}
 	case ExtensionSCT:
 		return &SCTExtension{}
-	case utlsExtensionPadding:
-		return &UtlsPaddingExtension{}
+	case tlsfpExtensionPadding:
+		return &TLSPaddingExtension{}
 	case ExtensionExtendedMasterSecret:
 		return &ExtendedMasterSecretExtension{}
 	case fakeExtensionTokenBinding:
@@ -48,7 +44,7 @@ func ExtensionFromID(id uint16) TLSExtension {
 	case ExtensionSessionTicket:
 		return &SessionTicketExtension{}
 	case ExtensionPreSharedKey:
-		return (PreSharedKeyExtension)(&FakePreSharedKeyExtension{}) // To use the result, caller needs further inspection to decide between Fake or Utls.
+		return (PreSharedKeyExtension)(&FakePreSharedKeyExtension{}) // To use the result, caller needs further inspection to decide between Fake or TLS.
 	// case ExtensionEarlyData:
 	// 	return &EarlyDataExtension{}
 	case ExtensionSupportedVersions:
@@ -67,21 +63,21 @@ func ExtensionFromID(id uint16) TLSExtension {
 		return &QUICTransportParametersExtension{}
 	case ExtensionNextProtoNeg:
 		return &NPNExtension{}
-	case utlsExtensionApplicationSettings:
+	case tlsfpExtensionApplicationSettings:
 		return &ApplicationSettingsExtension{}
-	case utlsExtensionApplicationSettingsNew:
+	case tlsfpExtensionApplicationSettingsNew:
 		return &ApplicationSettingsExtensionNew{}
 	case fakeOldExtensionChannelID:
 		return &FakeChannelIDExtension{true}
 	case fakeExtensionChannelID:
 		return &FakeChannelIDExtension{}
-	case utlsExtensionECH:
+	case tlsfpExtensionECH:
 		return &GREASEEncryptedClientHelloExtension{}
 	case ExtensionRenegotiationInfo:
 		return &RenegotiationInfoExtension{}
 	default:
 		if isGREASEUint16(id) {
-			return &UtlsGREASEExtension{}
+			return &TLSGREASEExtension{}
 		}
 		return nil // not returning GenericExtension, it should be handled by caller
 	}
@@ -104,7 +100,6 @@ type TLSExtensionWriter interface {
 
 	// Write writes the extension data as a byte slice, up to len(b) bytes from b.
 	// It returns the number of bytes written (0 <= n <= len(b)) and any error encountered.
-	//
 	// The implementation MUST NOT silently drop data if consumed less than len(b) bytes,
 	// instead, it MUST return an error.
 	Write(b []byte) (n int, err error)
@@ -200,7 +195,6 @@ func (e *SNIExtension) Write(b []byte) (int, error) {
 			return fullLen, errors.New("SNI value may not include a trailing dot")
 		}
 	}
-	// clientHelloSpec.Extensions = append(clientHelloSpec.Extensions, &SNIExtension{}) // gaukas moved this line out from the loop.
 
 	// don't copy SNI from ClientHello to ClientHelloSpec!
 	return fullLen, nil
@@ -585,7 +579,6 @@ func (e *SignatureAlgorithmsCertExtension) UnmarshalJSON(data []byte) error {
 }
 
 // Write implementation copied from SignatureAlgorithmsExtension.Write
-//
 // Warning: not tested.
 func (e *SignatureAlgorithmsCertExtension) Write(b []byte) (int, error) {
 	fullLen := len(b)
@@ -697,8 +690,6 @@ func (e *ALPNExtension) Write(b []byte) (int, error) {
 // applicationSettingsExtension represents the TLS ALPS extension.
 // At the time of this writing, this extension is currently a draft:
 // https://datatracker.ietf.org/doc/html/draft-vvv-tls-alps-01
-// Due to https://boringssl.googlesource.com/boringssl/+/HEAD/include/openssl/tls1.h#115 we need to support both 17613 and 17513
-// https://boringssl.googlesource.com/boringssl/+/HEAD/include/openssl/tls1.h#115
 type applicationSettingsExtension struct {
 	codePoint uint16
 }
@@ -777,7 +768,7 @@ func (e *ApplicationSettingsExtension) Len() int {
 }
 
 func (e *ApplicationSettingsExtension) Read(b []byte) (int, error) {
-	e.applicationSettingsExtension.codePoint = utlsExtensionApplicationSettings
+	e.applicationSettingsExtension.codePoint = tlsfpExtensionApplicationSettings
 	return e.applicationSettingsExtension.Read(b, e.SupportedProtocols)
 }
 
@@ -805,7 +796,6 @@ func (e *ApplicationSettingsExtension) Write(b []byte) (int, error) {
 }
 
 // ApplicationSettingsExtensionNew embeds applicationSettingsExtension to implement the TLS ALPS extension on codepoint 17613
-// More information can be found here: https://chromestatus.com/feature/5149147365900288
 type ApplicationSettingsExtensionNew struct {
 	applicationSettingsExtension
 	SupportedProtocols []string
@@ -816,7 +806,7 @@ func (e *ApplicationSettingsExtensionNew) Len() int {
 }
 
 func (e *ApplicationSettingsExtensionNew) Read(b []byte) (int, error) {
-	e.applicationSettingsExtension.codePoint = utlsExtensionApplicationSettingsNew
+	e.applicationSettingsExtension.codePoint = tlsfpExtensionApplicationSettingsNew
 	return e.applicationSettingsExtension.Read(b, e.SupportedProtocols)
 }
 
@@ -852,7 +842,6 @@ func (e *SCTExtension) writeToUConn(uc *UConn) error {
 	return nil
 }
 
-// why 6 ? https://github.com/refraction-networking/utls/compare/master...Mathtin:utls:master
 func (e *SCTExtension) Len() int {
 	return 4
 }
@@ -927,7 +916,6 @@ func (e *GenericExtension) UnmarshalJSON(b []byte) error {
 }
 
 // ExtendedMasterSecretExtension implements extended_master_secret (23)
-//
 // Was named as ExtendedMasterSecretExtension, renamed due to internal/tls
 // implemented this extension's support.
 type ExtendedMasterSecretExtension struct {
@@ -965,7 +953,6 @@ func (e *ExtendedMasterSecretExtension) Write(_ []byte) (int, error) {
 }
 
 // GREASE stinks with dead parrots, have to be super careful, and, if possible, not include GREASE
-// https://github.com/google/boringssl/blob/1c68fa2350936ca5897a66b430ebaf333a0e43f5/ssl/internal.h
 const (
 	ssl_grease_cipher = iota
 	ssl_grease_group
@@ -977,19 +964,18 @@ const (
 )
 
 // it is responsibility of user not to generate multiple grease extensions with same value
-type UtlsGREASEExtension struct {
+type TLSGREASEExtension struct {
 	Value uint16
 	Body  []byte // in Chrome first grease has empty body, second grease has a single zero byte
 }
 
-func (e *UtlsGREASEExtension) writeToUConn(uc *UConn) error {
+func (e *TLSGREASEExtension) writeToUConn(uc *UConn) error {
 	return nil
 }
 
 // will panic if ssl_grease_last_index[index] is out of bounds.
-func GetBoringGREASEValue(greaseSeed [ssl_grease_last_index]uint16, index int) uint16 {
+func GetGREASEValue(greaseSeed [ssl_grease_last_index]uint16, index int) uint16 {
 	// GREASE value is back from deterministic to random.
-	// https://github.com/google/boringssl/blob/a365138ac60f38b64bfc608b493e0f879845cb88/ssl/handshake_client.c#L530
 	ret := uint16(greaseSeed[index])
 	/* This generates a random value of the form 0xωaωa, for all 0 ≤ ω < 16. */
 	ret = (ret & 0xf0) | 0x0a
@@ -997,11 +983,11 @@ func GetBoringGREASEValue(greaseSeed [ssl_grease_last_index]uint16, index int) u
 	return ret
 }
 
-func (e *UtlsGREASEExtension) Len() int {
+func (e *TLSGREASEExtension) Len() int {
 	return 4 + len(e.Body)
 }
 
-func (e *UtlsGREASEExtension) Read(b []byte) (int, error) {
+func (e *TLSGREASEExtension) Read(b []byte) (int, error) {
 	if len(b) < e.Len() {
 		return 0, io.ErrShortBuffer
 	}
@@ -1016,14 +1002,14 @@ func (e *UtlsGREASEExtension) Read(b []byte) (int, error) {
 	return e.Len(), io.EOF
 }
 
-func (e *UtlsGREASEExtension) Write(b []byte) (int, error) {
+func (e *TLSGREASEExtension) Write(b []byte) (int, error) {
 	e.Value = GREASE_PLACEHOLDER
 	e.Body = make([]byte, len(b))
 	n := copy(e.Body, b)
 	return n, nil
 }
 
-func (e *UtlsGREASEExtension) UnmarshalJSON(b []byte) error {
+func (e *TLSGREASEExtension) UnmarshalJSON(b []byte) error {
 	var jsonObj struct {
 		Id       uint16 `json:"id"`
 		Data     []byte `json:"data"`
@@ -1052,8 +1038,8 @@ func (e *UtlsGREASEExtension) UnmarshalJSON(b []byte) error {
 	}
 }
 
-// UtlsPaddingExtension implements padding (21)
-type UtlsPaddingExtension struct {
+// TLSPaddingExtension implements padding (21)
+type TLSPaddingExtension struct {
 	PaddingLen int
 	WillPad    bool // set to false to disable extension
 
@@ -1062,11 +1048,11 @@ type UtlsPaddingExtension struct {
 	GetPaddingLen func(clientHelloUnpaddedLen int) (paddingLen int, willPad bool)
 }
 
-func (e *UtlsPaddingExtension) writeToUConn(uc *UConn) error {
+func (e *TLSPaddingExtension) writeToUConn(uc *UConn) error {
 	return nil
 }
 
-func (e *UtlsPaddingExtension) Len() int {
+func (e *TLSPaddingExtension) Len() int {
 	if e.WillPad {
 		return 4 + e.PaddingLen
 	} else {
@@ -1074,7 +1060,7 @@ func (e *UtlsPaddingExtension) Len() int {
 	}
 }
 
-func (e *UtlsPaddingExtension) Update(clientHelloUnpaddedLen int) {
+func (e *TLSPaddingExtension) Update(clientHelloUnpaddedLen int) {
 	if e.GetPaddingLen != nil {
 		padLen, shouldPad := e.GetPaddingLen(clientHelloUnpaddedLen)
 
@@ -1086,7 +1072,7 @@ func (e *UtlsPaddingExtension) Update(clientHelloUnpaddedLen int) {
 	}
 }
 
-func (e *UtlsPaddingExtension) Read(b []byte) (int, error) {
+func (e *TLSPaddingExtension) Read(b []byte) (int, error) {
 	if !e.WillPad {
 		return 0, io.EOF
 	}
@@ -1101,7 +1087,7 @@ func (e *UtlsPaddingExtension) Read(b []byte) (int, error) {
 	return e.Len(), io.EOF
 }
 
-func (e *UtlsPaddingExtension) UnmarshalJSON(b []byte) error {
+func (e *TLSPaddingExtension) UnmarshalJSON(b []byte) error {
 	var jsonObj struct {
 		Length uint `json:"len"`
 	}
@@ -1110,7 +1096,7 @@ func (e *UtlsPaddingExtension) UnmarshalJSON(b []byte) error {
 	}
 
 	if jsonObj.Length == 0 {
-		e.GetPaddingLen = BoringPaddingStyle
+		e.GetPaddingLen = DefaultPaddingStyle
 	} else {
 		e.PaddingLen = int(jsonObj.Length)
 		e.WillPad = true
@@ -1119,13 +1105,12 @@ func (e *UtlsPaddingExtension) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (e *UtlsPaddingExtension) Write(_ []byte) (int, error) {
-	e.GetPaddingLen = BoringPaddingStyle
+func (e *TLSPaddingExtension) Write(_ []byte) (int, error) {
+	e.GetPaddingLen = DefaultPaddingStyle
 	return 0, nil
 }
 
-// https://github.com/google/boringssl/blob/7d7554b6b3c79e707e25521e61e066ce2b996e4c/ssl/t1_lib.c#L2803
-func BoringPaddingStyle(unpaddedLen int) (int, bool) {
+func DefaultPaddingStyle(unpaddedLen int) (int, bool) {
 	if unpaddedLen > 0xff && unpaddedLen < 0x200 {
 		paddingLen := 0x200 - unpaddedLen
 		if paddingLen >= 4+1 {
@@ -1139,7 +1124,6 @@ func BoringPaddingStyle(unpaddedLen int) (int, bool) {
 }
 
 // AlwaysPadToLen could be used for parsed ClientHello, since some fingerprints
-// might not use BoringSSL padding style and we want to pad to a the same length.
 func AlwaysPadToLen(padToLen int) func(int) (int, bool) {
 	return func(unpaddedLen int) (int, bool) {
 		if unpaddedLen < padToLen {
@@ -1266,7 +1250,6 @@ func (e *KeyShareExtension) UnmarshalJSON(b []byte) error {
 }
 
 // QUICTransportParametersExtension implements quic_transport_parameters (57).
-//
 // Currently, it works as a fake extension and does not support parsing, since
 // the QUICConn provided by this package does not really understand these
 // parameters.
@@ -1342,7 +1325,6 @@ func (e *PSKKeyExchangeModesExtension) Write(b []byte) (int, error) {
 	// RFC 8446, Section 4.2.9
 	// TODO: PSK Modes have their own form of GREASE-ing which is not currently implemented
 	// the current functionality will NOT re-GREASE/re-randomize these values when using a fingerprinted spec
-	// https://github.com/refraction-networking/utls/pull/58#discussion_r522354105
 	// https://tools.ietf.org/html/draft-ietf-tls-grease-01#section-2
 	pskModes := []uint8{}
 	if !readUint8LengthPrefixed(&extData, &pskModes) {
@@ -1494,7 +1476,6 @@ func (e *CookieExtension) Read(b []byte) (int, error) {
 	b[0] = byte(ExtensionCookie >> 8)
 	b[1] = byte(ExtensionCookie)
 
-	// Copied from BoringSSL https://boringssl.googlesource.com/boringssl.git/%2B/chromium-stable/ssl/extensions.cc#2465
 	// Total extension_data length
 	extDataLen := 2 + cookieLen // 2 bytes for cookie length + cookie
 	b[2] = byte(extDataLen >> 8)
@@ -1552,11 +1533,10 @@ func (e *NPNExtension) UnmarshalJSON(_ []byte) error {
 type RenegotiationInfoExtension struct {
 	// Renegotiation field limits how many times client will perform renegotiation: no limit, once, or never.
 	// The extension still will be sent, even if Renegotiation is set to RenegotiateNever.
-	Renegotiation RenegotiationSupport // [UTLS] added for internal use only
+	Renegotiation RenegotiationSupport //  added for internal use only
 
 	// RenegotiatedConnection is not yet properly handled, now we
 	// are just copying it to the client hello.
-	//
 	// If this is the initial handshake for a connection, then the
 	// "renegotiated_connection" field is of zero length in both the
 	// ClientHello and the ServerHello.

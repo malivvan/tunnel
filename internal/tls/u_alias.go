@@ -10,13 +10,12 @@ import (
 
 // TLS Extensions
 
-// UtlsExtendedMasterSecretExtension is an alias for ExtendedMasterSecretExtension.
-//
+// TLSExtendedMasterSecretExtension is an alias for ExtendedMasterSecretExtension.
 // Deprecated: Use ExtendedMasterSecretExtension instead.
-type UtlsExtendedMasterSecretExtension = ExtendedMasterSecretExtension
+type TLSExtendedMasterSecretExtension = ExtendedMasterSecretExtension
 
 // Deprecated: Use KeySharePrivateKeys instead. This type is not used and will be removed in the future.
-// KeySharesParameters serves as a in-memory storage for generated keypairs by UTLS when generating
+// KeySharesParameters serves as a in-memory storage for generated keypairs by TLS when generating
 // ClientHello. It is used to store both ecdhe and kem keypairs.
 type KeySharesParameters struct{}
 
