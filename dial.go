@@ -11,18 +11,16 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/malivvan/client/profiles"
-	"github.com/malivvan/http"
-	"github.com/malivvan/http/websocket"
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/profiles"
+	"github.com/malivvan/tunnel/internal/tls"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 // Dial connects to a tunnel server at url (ws:// or wss://).
 //
 // On desktop builds the WebSocket handshake mimics the browser selected by
 // WithProfile: the TLS ClientHello uses the profile's uTLS fingerprint, and
-// the HTTP upgrade request uses the profile's browser header order,
-// Sec-WebSocket-Extensions value and permessage-deflate behavior. The context
+// the HTTP upgrade request uses the profile's browser header order. The context
 // bounds connection establishment and the hybrid handshake; it does not bound
 // the lifetime of the returned tunnel.
 func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, error) {
@@ -38,11 +36,9 @@ func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, erro
 
 	profile := resolveProfile(cfg.profile)
 	wsOpts := &websocket.DialOptions{
-		HTTPHeader:             buildHeaders(cfg, profile, u),
-		HeaderOrder:            webSocketHeaderOrder(profile),
-		SecWebSocketExtensions: webSocketExtensions(profile),
-		CompressionMode:        webSocketCompressionMode(profile),
-		NetDialTLSContext:      newTLSDialContext(cfg, profile),
+		HTTPHeader:        buildHeaders(cfg, profile, u),
+		HeaderOrder:       webSocketHeaderOrder(profile),
+		NetDialTLSContext: newTLSDialContext(cfg, profile),
 	}
 
 	hsCtx := ctx
@@ -83,11 +79,11 @@ func resolveProfile(name string) profiles.ClientProfile {
 	return profiles.DefaultClientProfile
 }
 
-func buildHeaders(cfg *dialConfig, profile profiles.ClientProfile, u *url.URL) http.Header {
-	h := http.Header{}
+func buildHeaders(cfg *dialConfig, profile profiles.ClientProfile, u *url.URL) websocket.Header {
+	h := websocket.Header{}
 	h.Set("User-Agent", defaultUserAgent(profile.GetClientHelloStr()))
 	h.Set("Accept-Language", "en-US,en;q=0.9")
-	h.Set("Accept-Encoding", "gzip, deflate, br, zstd")
+	h.Set("Accept-Encoding", "identity")
 	if u.Host != "" {
 		scheme := "http"
 		if u.Scheme == "https" || u.Scheme == "wss" {
@@ -217,10 +213,8 @@ func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts 
 	nc := NetConn(conn)
 	profile := resolveProfile(cfg.profile)
 	wsOpts := &websocket.DialOptions{
-		HTTPHeader:             buildHeaders(cfg, profile, u),
-		HeaderOrder:            webSocketHeaderOrder(profile),
-		SecWebSocketExtensions: webSocketExtensions(profile),
-		CompressionMode:        webSocketCompressionMode(profile),
+		HTTPHeader:  buildHeaders(cfg, profile, u),
+		HeaderOrder: webSocketHeaderOrder(profile),
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			if u.Scheme == "wss" || u.Scheme == "https" {
 				return wrapTLS(ctx, nc, u.Hostname(), cfg, profile)
@@ -266,7 +260,6 @@ var (
 		"upgrade",
 		"sec-websocket-key",
 		"sec-websocket-version",
-		"sec-websocket-extensions",
 		"user-agent",
 		"origin",
 		"sec-fetch-site",
@@ -283,7 +276,6 @@ var (
 		"accept-encoding",
 		"sec-websocket-version",
 		"origin",
-		"sec-websocket-extensions",
 		"sec-websocket-key",
 		"connection",
 		"upgrade",
@@ -296,7 +288,6 @@ var (
 		"connection",
 		"sec-websocket-key",
 		"sec-websocket-version",
-		"sec-websocket-extensions",
 		"user-agent",
 		"origin",
 		"accept-encoding",
@@ -318,40 +309,5 @@ func webSocketHeaderOrder(profile profiles.ClientProfile) []string {
 		return safariWebSocketHeaderOrder
 	default:
 		return nil
-	}
-}
-
-func webSocketExtensions(profile profiles.ClientProfile) string {
-	if ext := profile.GetWebSocketExtensions(); ext != "" {
-		return ext
-	}
-	hello := profile.GetClientHelloStr()
-	switch {
-	case strings.HasPrefix(hello, "Chrome"):
-		return "permessage-deflate; client_max_window_bits"
-	case strings.HasPrefix(hello, "Firefox"):
-		return "permessage-deflate"
-	case isSafariFamily(hello):
-		return "permessage-deflate; client_max_window_bits"
-	default:
-		return ""
-	}
-}
-
-func webSocketCompressionMode(profile profiles.ClientProfile) websocket.CompressionMode {
-	switch profile.GetWebSocketCompressionMode() {
-	case profiles.WebSocketCompressionNoContextTakeover:
-		return websocket.CompressionNoContextTakeover
-	case profiles.WebSocketCompressionContextTakeover:
-		return websocket.CompressionContextTakeover
-	}
-	hello := profile.GetClientHelloStr()
-	switch {
-	case isSafariFamily(hello):
-		return websocket.CompressionContextTakeover
-	case strings.HasPrefix(hello, "Chrome"), strings.HasPrefix(hello, "Firefox"):
-		return websocket.CompressionNoContextTakeover
-	default:
-		return websocket.CompressionDisabled
 	}
 }

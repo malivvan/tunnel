@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/malivvan/binco/rpc"
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/tls"
 )
 
 func startTestServer(t *testing.T, tlsConfig *tls.Config, opts ...ServerOption) (*Server, string) {

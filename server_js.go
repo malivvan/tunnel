@@ -5,8 +5,6 @@ package tunnel
 import (
 	"io"
 	"net"
-
-	"github.com/malivvan/tls"
 )
 
 // ServeConn returns ErrUnsupported on js/wasm.
@@ -20,7 +18,7 @@ func (s *Server) Serve(ln net.Listener) error {
 }
 
 // ListenAndServe returns ErrUnsupported on js/wasm.
-func (s *Server) ListenAndServe(addr string, tlsConfig *tls.Config) error {
+func (s *Server) ListenAndServe(addr string, tlsConfig *TLSConfig) error {
 	return ErrUnsupported
 }
 

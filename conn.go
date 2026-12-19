@@ -9,7 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/malivvan/http/websocket"
+	"github.com/malivvan/tunnel/internal/minlz"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 // packetCloseTimeout bounds how long secureConn.Close waits for the transport
@@ -75,6 +76,8 @@ type secureConn struct {
 	wmu  sync.Mutex
 	wseq uint64
 	wbuf []byte
+	cbuf []byte
+	nbuf []byte
 
 	closeOnce sync.Once
 	closeErr  error
@@ -128,9 +131,17 @@ func (c *secureConn) Read(p []byte) (int, error) {
 		if len(plain) == 0 {
 			continue
 		}
-		n := copy(p, plain)
-		if n < len(plain) {
-			c.rbuf = plain[n:]
+		payload, err := c.decompress(plain)
+		if err != nil {
+			_ = c.pc.Close()
+			return 0, err
+		}
+		if len(payload) == 0 {
+			continue
+		}
+		n := copy(p, payload)
+		if n < len(payload) {
+			c.rbuf = payload[n:]
 		}
 		return n, nil
 	}
@@ -152,7 +163,8 @@ func (c *secureConn) Write(p []byte) (int, error) {
 		chunk := p[total:end]
 		nonce := xnonce(c.wseq)
 		c.wseq++
-		ciphertext := sealXChaCha20Poly1305Into(c.wbuf[:0], &c.writeKey, nonce, chunk, nil)
+		envelope := c.compress(chunk)
+		ciphertext := sealXChaCha20Poly1305Into(c.wbuf[:0], &c.writeKey, nonce, envelope, nil)
 		c.wbuf = ciphertext
 		if err := c.pc.WritePacket(c.ctx, ciphertext); err != nil {
 			return total, err
@@ -160,6 +172,65 @@ func (c *secureConn) Write(p []byte) (int, error) {
 		total += len(chunk)
 	}
 	return total, nil
+}
+
+const (
+	payloadRaw   byte = 0
+	payloadMinLZ byte = 1
+
+	minlzThreshold = 64
+)
+
+// compress encodes p as [flag][payload], using minlz when it reduces the size.
+func (c *secureConn) compress(p []byte) []byte {
+	dst := c.cbuf
+	if len(p) >= minlzThreshold {
+		need := minlz.MaxEncodedLen(len(p))
+		if need > 0 {
+			if cap(dst) < need+1 {
+				dst = make([]byte, need+1)
+			} else {
+				dst = dst[:need+1]
+			}
+			if enc := minlz.TryEncode(dst[1:], p, minlz.LevelFastest); enc != nil {
+				dst[0] = payloadMinLZ
+				n := 1 + len(enc)
+				if n > cap(dst) {
+					panic("tunnel: minlz output overflow")
+				}
+				c.cbuf = dst[:n]
+				return c.cbuf
+			}
+		}
+	}
+	if cap(dst) < len(p)+1 {
+		dst = make([]byte, len(p)+1)
+	} else {
+		dst = dst[:len(p)+1]
+	}
+	dst[0] = payloadRaw
+	copy(dst[1:], p)
+	c.cbuf = dst
+	return dst
+}
+
+func (c *secureConn) decompress(p []byte) ([]byte, error) {
+	if len(p) == 0 {
+		return nil, nil
+	}
+	switch p[0] {
+	case payloadRaw:
+		return p[1:], nil
+	case payloadMinLZ:
+		out, err := minlz.Decode(c.nbuf[:0], p[1:])
+		if err != nil {
+			return nil, fmt.Errorf("tunnel: minlz decode: %w", err)
+		}
+		c.nbuf = out
+		return out, nil
+	default:
+		return nil, fmt.Errorf("tunnel: unknown payload flag %d", p[0])
+	}
 }
 
 func (c *secureConn) Close() error {

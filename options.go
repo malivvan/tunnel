@@ -3,8 +3,15 @@ package tunnel
 import (
 	"time"
 
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/tls"
 )
+
+// TLSConfig is the TLS configuration type accepted by WithTLSConfig and
+// ListenAndServe.
+type TLSConfig = tls.Config
+
+// TLSCertificate is a TLS certificate chain and private key.
+type TLSCertificate = tls.Certificate
 
 // DialOption configures Dial and DialRPC.
 type DialOption func(*dialConfig)
@@ -37,10 +44,10 @@ func WithPSK(psk []byte) DialOption {
 }
 
 // WithProfile selects the browser TLS fingerprint to mimic on desktop builds.
-// name is a key of github.com/malivvan/client/profiles.MappedTLSClients
-// (for example "chrome_150", "firefox_147", "safari_16_0"). An empty name or
-// an unknown name keeps the default profile. On js/wasm the browser supplies
-// its own fingerprint and this option is ignored.
+// Supported names are "chrome_150" (default), "chrome_133", "firefox_147",
+// "safari_16_0" and "safari_ios_18_0". An empty name or an unknown name keeps
+// the default profile. On js/wasm the browser supplies its own fingerprint and
+// this option is ignored.
 func WithProfile(name string) DialOption {
 	return func(cfg *dialConfig) {
 		cfg.profile = name
@@ -59,7 +66,7 @@ func WithInsecureSkipVerify() DialOption {
 // WithTLSConfig sets the base TLS configuration used for desktop wss
 // connections. The client hello fingerprint of the selected profile is
 // applied on top of it. On js/wasm this option is ignored.
-func WithTLSConfig(config *tls.Config) DialOption {
+func WithTLSConfig(config *TLSConfig) DialOption {
 	return func(cfg *dialConfig) {
 		cfg.tlsConfig = config
 	}
@@ -128,7 +135,9 @@ func WithServerPSK(psk []byte) ServerOption {
 }
 
 // WithOriginPatterns sets the WebSocket origin patterns authorized by the
-// server. See github.com/malivvan/http/websocket.AcceptOptions.OriginPatterns.
+// server. The request host is always authorized; patterns are matched with
+// path.Match against the origin host (or scheme://host when the pattern
+// contains "://").
 func WithOriginPatterns(patterns ...string) ServerOption {
 	copied := append([]string(nil), patterns...)
 	return func(cfg *serverConfig) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/tls"
 )
 
 func TestConfigValidateBranches(t *testing.T) {

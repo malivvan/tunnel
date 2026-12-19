@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/mlkem"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,8 +10,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/malivvan/crypto/hkdf"
-	"github.com/malivvan/crypto/x25519"
+	"github.com/malivvan/tunnel/internal/crypto/hkdf"
 )
 
 const (
@@ -33,11 +33,12 @@ var errHandshake = errors.New("tunnel: handshake failed")
 // key exchange over a packet connection. It returns the keys used to decrypt
 // incoming messages and encrypt outgoing messages.
 func clientHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, writeKey [32]byte, err error) {
-	var xPriv, xPub x25519.Key
-	if _, err := io.ReadFull(rand.Reader, xPriv[:]); err != nil {
+	curve := ecdh.X25519()
+	xPriv, err := curve.GenerateKey(rand.Reader)
+	if err != nil {
 		return readKey, writeKey, fmt.Errorf("%w: x25519 key: %v", errHandshake, err)
 	}
-	x25519.KeyGen(&xPub, &xPriv)
+	xPub := xPriv.PublicKey().Bytes()
 
 	dk, err := mlkem.GenerateKey768()
 	if err != nil {
@@ -48,7 +49,7 @@ func clientHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 	off := 0
 	clientHello[off] = handshakeVersion
 	off++
-	copy(clientHello[off:off+x25519PublicSize], xPub[:])
+	copy(clientHello[off:off+x25519PublicSize], xPub)
 	off += x25519PublicSize
 	copy(clientHello[off:off+mlkem768PubSize], ekBytes)
 	off += mlkem768PubSize
@@ -72,21 +73,24 @@ func clientHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: unsupported version %d", errHandshake, serverHello[0])
 	}
 	off = 1
-	var serverPub x25519.Key
-	copy(serverPub[:], serverHello[off:off+x25519PublicSize])
+	serverPubBytes := serverHello[off : off+x25519PublicSize]
 	off += x25519PublicSize
 	ct := serverHello[off : off+mlkem768CtSize]
 	off += mlkem768CtSize
 	serverRandom := serverHello[off : off+handshakeRandom]
 
-	var xShared x25519.Key
-	if ok := x25519.Shared(&xShared, &xPriv, &serverPub); !ok {
+	serverPub, err := curve.NewPublicKey(serverPubBytes)
+	if err != nil {
+		return readKey, writeKey, fmt.Errorf("%w: invalid x25519 public key", errHandshake)
+	}
+	xShared, err := xPriv.ECDH(serverPub)
+	if err != nil {
 		return readKey, writeKey, fmt.Errorf("%w: invalid x25519 public key", errHandshake)
 	}
 	// ct is always mlkem768CtSize bytes, so Decapsulate cannot fail.
 	mlShared, _ := dk.Decapsulate(ct)
 
-	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
+	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared, mlShared, psk)
 	return s2c, c2s, nil
 }
 
@@ -104,8 +108,7 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: unsupported version %d", errHandshake, clientHello[0])
 	}
 	off := 1
-	var clientPub x25519.Key
-	copy(clientPub[:], clientHello[off:off+x25519PublicSize])
+	clientPubBytes := clientHello[off : off+x25519PublicSize]
 	off += x25519PublicSize
 	ekBytes := clientHello[off : off+mlkem768PubSize]
 	off += mlkem768PubSize
@@ -117,14 +120,18 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 	}
 	mlShared, ct := clientEK.Encapsulate()
 
-	var xPriv, xPub x25519.Key
-	if _, err := io.ReadFull(rand.Reader, xPriv[:]); err != nil {
+	curve := ecdh.X25519()
+	xPriv, err := curve.GenerateKey(rand.Reader)
+	if err != nil {
 		return readKey, writeKey, fmt.Errorf("%w: x25519 key: %v", errHandshake, err)
 	}
-	x25519.KeyGen(&xPub, &xPriv)
-
-	var xShared x25519.Key
-	if ok := x25519.Shared(&xShared, &xPriv, &clientPub); !ok {
+	xPub := xPriv.PublicKey().Bytes()
+	clientPub, err := curve.NewPublicKey(clientPubBytes)
+	if err != nil {
+		return readKey, writeKey, fmt.Errorf("%w: invalid x25519 public key", errHandshake)
+	}
+	xShared, err := xPriv.ECDH(clientPub)
+	if err != nil {
 		return readKey, writeKey, fmt.Errorf("%w: invalid x25519 public key", errHandshake)
 	}
 
@@ -132,7 +139,7 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 	off = 0
 	serverHello[off] = handshakeVersion
 	off++
-	copy(serverHello[off:off+x25519PublicSize], xPub[:])
+	copy(serverHello[off:off+x25519PublicSize], xPub)
 	off += x25519PublicSize
 	copy(serverHello[off:off+mlkem768CtSize], ct)
 	off += mlkem768CtSize
@@ -145,7 +152,7 @@ func serverHandshake(ctx context.Context, pc packetConn, psk []byte) (readKey, w
 		return readKey, writeKey, fmt.Errorf("%w: write server hello: %v", errHandshake, err)
 	}
 
-	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared[:], mlShared, psk)
+	c2s, s2c := deriveSessionKeys(clientHello, serverHello, clientRandom, serverRandom, xShared, mlShared, psk)
 	return c2s, s2c, nil
 }
 

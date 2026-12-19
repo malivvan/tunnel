@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/malivvan/client/profiles"
-	"github.com/malivvan/http/websocket"
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/profiles"
+	"github.com/malivvan/tunnel/internal/tls"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 type failAfterReader struct {
@@ -45,8 +45,8 @@ func TestHandshakeRandomErrors(t *testing.T) {
 		t.Fatalf("client key rand error = %v", err)
 	}
 
-	// Client: client random fails after the 32-byte X25519 key succeeds.
-	rand.Reader = &failAfterReader{remaining: x25519PublicSize, err: want}
+	// Client: client random fails part-way through the 16-byte read.
+	rand.Reader = &failAfterReader{remaining: 8, err: want}
 	if _, _, err := clientHandshake(context.Background(), &fakePacketConn{}, nil); !errors.Is(err, errHandshake) {
 		t.Fatalf("client random error = %v", err)
 	}
@@ -59,8 +59,8 @@ func TestHandshakeRandomErrors(t *testing.T) {
 		t.Fatalf("server key rand error = %v", err)
 	}
 
-	// Server: server random fails after the 32-byte X25519 key succeeds.
-	rand.Reader = &failAfterReader{remaining: x25519PublicSize, err: want}
+	// Server: server random fails part-way through the 16-byte read.
+	rand.Reader = &failAfterReader{remaining: 8, err: want}
 	pc = &fakePacketConn{readFn: func(context.Context) ([]byte, error) { return hello, nil }}
 	if _, _, err := serverHandshake(context.Background(), pc, nil); !errors.Is(err, errHandshake) {
 		t.Fatalf("server random error = %v", err)
@@ -69,35 +69,25 @@ func TestHandshakeRandomErrors(t *testing.T) {
 
 func TestWebSocketProfileFallbackBranches(t *testing.T) {
 	rawProfile := func(client, version string) profiles.ClientProfile {
-		return profiles.NewClientProfile(
-			tls.ClientHelloID{Client: client, Version: version},
-			nil, nil, nil, 0, nil, nil, 0, false, nil, nil, 0, nil, false)
+		return profiles.NewClientProfile(tls.ClientHelloID{Client: client, Version: version})
 	}
 	cases := []struct {
-		name     string
-		client   string
-		version  string
-		wantExt  string
-		wantComp websocket.CompressionMode
-		wantLen  bool
+		name    string
+		client  string
+		version string
+		wantLen bool
 	}{
-		{"chrome", "Chrome", "133", "permessage-deflate; client_max_window_bits", websocket.CompressionNoContextTakeover, true},
-		{"firefox", "Firefox", "147", "permessage-deflate", websocket.CompressionNoContextTakeover, true},
-		{"safari", "Safari", "16.0", "permessage-deflate; client_max_window_bits", websocket.CompressionContextTakeover, true},
-		{"ios", "iOS", "18.0", "permessage-deflate; client_max_window_bits", websocket.CompressionContextTakeover, true},
-		{"other", "Unknown", "1", "", websocket.CompressionDisabled, false},
+		{"chrome", "Chrome", "133", true},
+		{"firefox", "Firefox", "147", true},
+		{"safari", "Safari", "16.0", true},
+		{"ios", "iOS", "18.0", true},
+		{"other", "Unknown", "1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := rawProfile(tc.client, tc.version)
 			if order := webSocketHeaderOrder(p); (len(order) > 0) != tc.wantLen {
 				t.Fatalf("header order = %#v", order)
-			}
-			if ext := webSocketExtensions(p); ext != tc.wantExt {
-				t.Fatalf("extensions = %q, want %q", ext, tc.wantExt)
-			}
-			if mode := webSocketCompressionMode(p); mode != tc.wantComp {
-				t.Fatalf("compression = %v, want %v", mode, tc.wantComp)
 			}
 		})
 	}

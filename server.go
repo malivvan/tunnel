@@ -7,16 +7,16 @@ import (
 	"io"
 	"net"
 
-	"github.com/malivvan/http/websocket"
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/tls"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 // ServeConn upgrades an already accepted raw connection to a WebSocket tunnel
-// using github.com/malivvan/http/websocket (no net/http is involved), performs
+// using the in-tree WebSocket implementation (no net/http is involved), performs
 // the hybrid handshake and serves streams until the tunnel or server closes.
 //
-// If TLS is desired, wrap the listener or connection with github.com/malivvan/tls
-// before calling ServeConn (or use ListenAndServe).
+// If TLS is desired, wrap the listener or connection with NewTLSListener or
+// TLSConfig before calling ServeConn (or use ListenAndServe).
 func (s *Server) ServeConn(raw io.ReadWriteCloser) error {
 	if raw == nil {
 		return errNilConn
@@ -116,8 +116,8 @@ func (s *Server) Serve(ln net.Listener) error {
 }
 
 // ListenAndServe listens on addr and serves tunnels. When tlsConfig is non-nil
-// the listener is wrapped with github.com/malivvan/tls.
-func (s *Server) ListenAndServe(addr string, tlsConfig *tls.Config) error {
+// the listener is wrapped with the in-tree TLS implementation.
+func (s *Server) ListenAndServe(addr string, tlsConfig *TLSConfig) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err

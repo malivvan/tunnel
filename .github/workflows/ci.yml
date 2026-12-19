@@ -33,43 +33,14 @@ jobs:
           repository: malivvan/binco
           path: deps/binco
 
-      - name: Checkout client
-        uses: actions/checkout@v4
-        with:
-          repository: malivvan/client
-          path: deps/client
-
-      - name: Checkout crypto
-        uses: actions/checkout@v4
-        with:
-          repository: malivvan/crypto
-          path: deps/crypto
-
-      - name: Checkout http
-        uses: actions/checkout@v4
-        with:
-          repository: malivvan/http
-          path: deps/http
-
-      - name: Checkout tls
-        uses: actions/checkout@v4
-        with:
-          repository: malivvan/tls
-          path: deps/tls
-
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Point module replacements at sibling checkouts
-        run: |
-          go mod edit -replace github.com/malivvan/binco=./deps/binco
-          go mod edit -replace github.com/malivvan/client=./deps/client
-          go mod edit -replace github.com/malivvan/crypto=./deps/crypto
-          go mod edit -replace github.com/malivvan/http=./deps/http
-          go mod edit -replace github.com/malivvan/tls=./deps/tls
+      - name: Point binco replacement at sibling checkout
+        run: go mod edit -replace github.com/malivvan/binco=./deps/binco
 
       - name: Vet
         run: go vet ./...

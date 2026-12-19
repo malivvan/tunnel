@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/malivvan/client/profiles"
-	"github.com/malivvan/http/websocket"
-	"github.com/malivvan/tls"
+	"github.com/malivvan/tunnel/internal/profiles"
+	"github.com/malivvan/tunnel/internal/tls"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 func TestDefaultUserAgent(t *testing.T) {
@@ -49,16 +49,14 @@ func TestDefaultUserAgent(t *testing.T) {
 
 func TestWebSocketProfileHelpers(t *testing.T) {
 	cases := []struct {
-		name         string
-		profile      profiles.ClientProfile
-		wantOrder    bool
-		wantExt      string
-		wantCompMode websocket.CompressionMode
+		name      string
+		profile   profiles.ClientProfile
+		wantOrder bool
 	}{
-		{"chrome", profiles.Chrome_150, true, "permessage-deflate; client_max_window_bits", websocket.CompressionNoContextTakeover},
-		{"firefox", profiles.Firefox_147, true, "permessage-deflate", websocket.CompressionNoContextTakeover},
-		{"safari", profiles.Safari_16_0, true, "permessage-deflate; client_max_window_bits", websocket.CompressionContextTakeover},
-		{"ios", profiles.Safari_IOS_18_0, true, "permessage-deflate; client_max_window_bits", websocket.CompressionContextTakeover},
+		{"chrome", profiles.Chrome_150, true},
+		{"firefox", profiles.Firefox_147, true},
+		{"safari", profiles.Safari_16_0, true},
+		{"ios", profiles.Safari_IOS_18_0, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,43 +64,16 @@ func TestWebSocketProfileHelpers(t *testing.T) {
 			if (len(order) > 0) != tc.wantOrder {
 				t.Fatalf("header order %#v", order)
 			}
-			if ext := webSocketExtensions(tc.profile); ext != tc.wantExt {
-				t.Fatalf("extensions = %q, want %q", ext, tc.wantExt)
-			}
-			if mode := webSocketCompressionMode(tc.profile); mode != tc.wantCompMode {
-				t.Fatalf("compression mode = %v, want %v", mode, tc.wantCompMode)
-			}
 		})
 	}
 
-	custom := profiles.Chrome_150.
-		WithWebSocketHeaderOrder([]string{"x-one"}).
-		WithWebSocketExtensions("custom-ext").
-		WithWebSocketCompressionMode(profiles.WebSocketCompressionContextTakeover)
+	custom := profiles.Chrome_150.WithWebSocketHeaderOrder([]string{"x-one"})
 	if got := webSocketHeaderOrder(custom); len(got) != 1 || got[0] != "x-one" {
 		t.Fatalf("custom order = %#v", got)
 	}
-	if got := webSocketExtensions(custom); got != "custom-ext" {
-		t.Fatalf("custom ext = %q", got)
-	}
-	if got := webSocketCompressionMode(custom); got != websocket.CompressionContextTakeover {
-		t.Fatalf("custom compression = %v", got)
-	}
-	noTakeover := profiles.Chrome_150.WithWebSocketCompressionMode(profiles.WebSocketCompressionNoContextTakeover)
-	if got := webSocketCompressionMode(noTakeover); got != websocket.CompressionNoContextTakeover {
-		t.Fatalf("no-takeover compression = %v", got)
-	}
-
-	unknown := profiles.NewClientProfile(tls.ClientHelloID{Client: "Unknown", Version: "1"},
-		nil, nil, nil, 0, nil, nil, 0, false, nil, nil, 0, nil, false)
+	unknown := profiles.NewClientProfile(tls.ClientHelloID{Client: "Unknown", Version: "1"})
 	if order := webSocketHeaderOrder(unknown); order != nil {
 		t.Fatalf("unknown order = %#v", order)
-	}
-	if ext := webSocketExtensions(unknown); ext != "" {
-		t.Fatalf("unknown extensions = %q", ext)
-	}
-	if mode := webSocketCompressionMode(unknown); mode != websocket.CompressionDisabled {
-		t.Fatalf("unknown compression = %v", mode)
 	}
 }
 

@@ -7,7 +7,8 @@
 
 `github.com/malivvan/tunnel` implements minimal, self-contained, bidirectional
 multiplexed network tunnels over WebSocket connections whose client side mimics
-browser TLS fingerprints.
+browser TLS fingerprints. Required WebSocket, TLS/uTLS, profile and crypto
+subsets are embedded under `internal/`, and compression is exclusively minlz.
 
 Each tunnel is a single connection carrying:
 
@@ -49,14 +50,22 @@ package runs directly over a tunnel.
 
 ## Features
 
-- **Browser-mimicking WebSocket client** on desktop builds:
-  `github.com/malivvan/client/profiles` selects a uTLS ClientHello from
-  `github.com/malivvan/tls`, and the upgrade request uses the browser's
-  WebSocket header order, extension advertisement and permessage-deflate
-  selection via `github.com/malivvan/http/websocket`.
+- **Self-contained implementation**: the required subsets of the former
+  `github.com/malivvan/client`, `github.com/malivvan/crypto`,
+  `github.com/malivvan/http` and `github.com/malivvan/tls` dependencies are
+  extracted into `internal/` packages and those external modules are not
+  required.
+- **Browser-mimicking WebSocket client** on desktop builds: the in-tree
+  `internal/profiles` and `internal/tls` packages provide uTLS ClientHello
+  fingerprints (Chrome, Firefox, Safari, iOS), and the upgrade request uses
+  the browser's WebSocket header order.
 - **WebSocket server without `net/http`**: `(*Server).ServeConn` upgrades raw
-  connections with `github.com/malivvan/http/websocket.Serve`, on top of raw
-  TCP or a `github.com/malivvan/tls` listener.
+  connections with the in-tree `internal/websocket` implementation, on top of
+  raw TCP or the in-tree TLS listener.
+- **Exclusive minlz compression**: tunnel packets are optionally compressed
+  with an extracted subset of
+  [`minio/minlz`](https://github.com/minio/minlz) (block level, fastest level)
+  when that reduces their size. No other compression library is used.
 - **Hybrid key exchange**: ephemeral X25519 plus ML-KEM-768 (FIPS 203),
   combined with HKDF-SHA256 over the handshake transcript and optional PSK
   mixing.
@@ -146,7 +155,6 @@ import (
 	"log"
 	"net"
 
-	"github.com/malivvan/tls"
 	"github.com/malivvan/tunnel"
 )
 
@@ -160,8 +168,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	// Terminate TLS with github.com/malivvan/tls; no net/http is involved.
-	ln := tls.NewListener(rawLn, mustTLSConfig())
+	// Terminate TLS with the in-tree TLS implementation; no net/http is involved.
+	ln := tunnel.NewTLSListener(rawLn, mustTLSConfig())
 	go func() {
 		if err := srv.Serve(ln); err != nil {
 			log.Println(err)
@@ -197,7 +205,9 @@ if err != nil {
 defer tun.Close()
 ```
 
-Use `WithTLSConfig` to supply a custom root CA pool or client certificates:
+Use `WithTLSConfig` to supply a custom root CA pool or client certificates.
+TLS types are exported by this package as `TLSConfig`, `TLSCertificate`,
+`NewTLSListener`, `LoadX509KeyPair` and `X509KeyPair`:
 
 ```go
 roots := x509.NewCertPool()
@@ -205,7 +215,7 @@ roots.AppendCertsFromPEM(caPEM)
 
 tun, err := tunnel.Dial(ctx, "wss://example.com/tunnel",
 	tunnel.WithProfile("chrome_133"),
-	tunnel.WithTLSConfig(&tls.Config{RootCAs: roots, ServerName: "example.com"}),
+	tunnel.WithTLSConfig(&tunnel.TLSConfig{RootCAs: roots, ServerName: "example.com"}),
 )
 ```
 
@@ -338,7 +348,7 @@ go func() {
 			return
 		}
 		go func(c net.Conn) {
-			_ = srv.ServeConn(tls.Server(c, mustTLSConfig()))
+			_ = srv.ServeConn(tunnel.NewTLSServerConn(c, mustTLSConfig()))
 		}(conn)
 	}
 }()
@@ -499,7 +509,7 @@ srv := tunnel.NewServer(tunnel.WithTunnelHandler(func(tun *tunnel.Tunnel) {
 // Dial / DialConn / NewClient / DialRPC options
 tunnel.WithConfig(cfg)              // smux/framing/heartbeat configuration
 tunnel.WithPSK(psk)                 // mix a pre-shared key into the handshake
-tunnel.WithProfile("chrome_150")    // browser TLS/WebSocket fingerprint (desktop)
+tunnel.WithProfile("chrome_150")    // chrome_150/chrome_133/firefox_147/safari_16_0/safari_ios_18_0
 tunnel.WithInsecureSkipVerify()     // skip TLS verification (desktop)
 tunnel.WithTLSConfig(tlsConfig)     // base TLS config (desktop)
 tunnel.WithHeader(key, value)       // extra WebSocket upgrade header (desktop, repeatable)
@@ -549,7 +559,11 @@ GOOS=js GOARCH=wasm go build ./...
    of 16 zero bytes plus a big-endian 64-bit sequence number. WebSocket
    transports use binary messages; raw RWC transports use a 4-byte big-endian
    length prefix.
-5. The decrypted stream carries smux v2 frames (8-byte header:
+5. Each packet plaintext starts with a one-byte compression flag (`0` raw,
+   `1` minlz) followed by the payload. Compressible chunks are encoded with the
+   extracted minlz block codec (`LevelFastest`) whenever that is smaller than
+   the original bytes.
+6. The decrypted stream carries smux v2 frames (8-byte header:
    `version|cmd|length(uint16 LE)|streamID(uint32 LE)`).
 
 Security notes: the tunnel encryption is independent of transport TLS and can
@@ -590,12 +604,13 @@ race-enabled test suite with coverage, the js/wasm build and benchmarks. When
 those checks pass on `master`/`main` (or on manual dispatch), it automatically
 creates the next SemVer release, using the SemVer tag as the release name and
 a body containing the changelog since the previous tag plus the benchmark
-results.
+results. The workflow checks out `github.com/malivvan/binco` for the rpc
+module replacement; no other repository dependencies are needed.
 
-Local development uses `replace` directives in `go.mod` pointing at sibling
-checkouts of `client`, `crypto`, `http`, `tls` and `binco`; the CI workflow
-checks out those repositories into `deps/` and rewrites the replacements for
-the build.
+The only external module dependency is `github.com/malivvan/binco` for the
+rpc integration (local development uses a `replace` directive pointing at the
+sibling checkout; the CI workflow checks out `binco` into `deps/` and rewrites
+the replacement for the build).
 
 ## License
 

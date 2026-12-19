@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/url"
 
-	"github.com/malivvan/http/websocket"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 // Dial connects to a tunnel server at url (ws:// or wss://).

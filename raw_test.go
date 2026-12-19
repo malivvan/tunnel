@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/malivvan/http/websocket"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 func rawTunnelPair(t *testing.T, cfg *Config, psk []byte) (*Tunnel, *Tunnel) {

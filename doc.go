@@ -8,10 +8,14 @@
 //   - a stream multiplexer implementing the smux v2 wire protocol.
 //
 // The client side establishes the WebSocket with browser-mimicking TLS
-// fingerprints (uTLS ClientHello profiles, browser WebSocket header order,
-// extension advertisement and permessage-deflate behavior). The server side
-// upgrades raw net.Conns with github.com/malivvan/http/websocket without
-// importing net/http.
+// fingerprints (uTLS ClientHello profiles and browser WebSocket header order).
+// The server side upgrades raw net.Conns with the in-tree WebSocket
+// implementation without importing net/http.
+//
+// The package is self-contained: the required subsets of the former
+// github.com/malivvan/client, crypto, http and tls dependencies live under
+// internal/, and tunnel payloads use an extracted subset of minio/minlz as the
+// exclusive compression format.
 //
 // # Arbitrary connections
 //

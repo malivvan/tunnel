@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/malivvan/http/websocket"
+	"github.com/malivvan/tunnel/internal/websocket"
 )
 
 type fakePacketConn struct {
@@ -129,7 +130,7 @@ func TestSecureConnSkipsEmptyPlaintext(t *testing.T) {
 	var key [32]byte
 	key[0] = 42
 	empty := sealXChaCha20Poly1305(&key, xnonce(0), []byte{}, nil)
-	msg := sealXChaCha20Poly1305(&key, xnonce(1), []byte("hi"), nil)
+	msg := sealXChaCha20Poly1305(&key, xnonce(1), []byte{payloadRaw, 'h', 'i'}, nil)
 	pc := &fakePacketConn{}
 	pc.packets = [][]byte{empty, msg}
 	sc := newSecureConn(pc, key, key, 8, nil, nil)
@@ -255,5 +256,58 @@ func TestWSPacketConnErrors(t *testing.T) {
 	cancel()
 	if _, err := pc2.ReadPacket(ctx); err == nil {
 		t.Fatal("expected error for canceled context")
+	}
+}
+
+func TestSecureConnMinLZCompression(t *testing.T) {
+	var key [32]byte
+	key[0] = 0x5a
+	pc := &fakePacketConn{}
+	pc.readFn = func(context.Context) ([]byte, error) {
+		pc.mu.Lock()
+		defer pc.mu.Unlock()
+		if len(pc.written) == 0 {
+			return nil, io.EOF
+		}
+		p := pc.written[0]
+		pc.written = pc.written[1:]
+		return p, nil
+	}
+	writer := newSecureConn(pc, [32]byte{}, key, 1<<20, nil, nil)
+	reader := newSecureConn(pc, key, [32]byte{}, 1<<20, nil, nil)
+	payload := bytes.Repeat([]byte("minlz compression payload "), 64)
+	if _, err := writer.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	pc.mu.Lock()
+	packet := append([]byte(nil), pc.written[0]...)
+	pc.mu.Unlock()
+	plain, err := openXChaCha20Poly1305(&key, xnonce(0), packet, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain) == 0 || plain[0] != payloadMinLZ {
+		t.Fatalf("expected minlz payload flag, got %v", plain[:min(1, len(plain))])
+	}
+	buf := make([]byte, len(payload))
+	if _, err := io.ReadFull(reader, buf); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf, payload) {
+		t.Fatal("decompressed payload mismatch")
+	}
+
+	// Unknown payload flag is rejected.
+	bad := sealXChaCha20Poly1305(&key, xnonce(0), []byte{99, 'x'}, nil)
+	sc := newSecureConn(&fakePacketConn{packets: [][]byte{bad}}, key, key, 64, nil, nil)
+	if _, err := sc.Read(make([]byte, 4)); err == nil {
+		t.Fatal("expected unknown flag error")
+	}
+
+	// Invalid minlz data is rejected.
+	bad = sealXChaCha20Poly1305(&key, xnonce(0), []byte{payloadMinLZ, 0xff, 0xff}, nil)
+	sc = newSecureConn(&fakePacketConn{packets: [][]byte{bad}}, key, key, 64, nil, nil)
+	if _, err := sc.Read(make([]byte, 4)); err == nil {
+		t.Fatal("expected minlz decode error")
 	}
 }

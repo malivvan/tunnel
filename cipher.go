@@ -5,8 +5,8 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/malivvan/crypto/chacha20"
-	"github.com/malivvan/crypto/poly1305"
+	"github.com/malivvan/tunnel/internal/crypto/chacha20"
+	"github.com/malivvan/tunnel/internal/crypto/poly1305"
 )
 
 const (
