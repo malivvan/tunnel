@@ -1,0 +1,210 @@
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"sync"
+	"time"
+
+	"github.com/malivvan/http/websocket"
+)
+
+const packetCloseTimeout = time.Second
+
+var errUnexpectedMessage = errors.New("tunnel: unexpected websocket message type")
+
+// wsPacketConn adapts *websocket.Conn to packetConn.
+type wsPacketConn struct {
+	ws *websocket.Conn
+}
+
+func newWSPacketConn(ws *websocket.Conn) *wsPacketConn {
+	ws.SetReadLimit(-1)
+	return &wsPacketConn{ws: ws}
+}
+
+func (w *wsPacketConn) ReadPacket(ctx context.Context) ([]byte, error) {
+	typ, data, err := w.ws.Read(ctx)
+	if err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return nil, net.ErrClosed
+		}
+		switch websocket.CloseStatus(err) {
+		case websocket.StatusNormalClosure, websocket.StatusGoingAway:
+			return nil, io.EOF
+		}
+		return nil, err
+	}
+	if typ != websocket.MessageBinary {
+		_ = w.ws.CloseNow()
+		return nil, fmt.Errorf("%w: %d", errUnexpectedMessage, typ)
+	}
+	return data, nil
+}
+
+func (w *wsPacketConn) WritePacket(ctx context.Context, p []byte) error {
+	return w.ws.Write(ctx, websocket.MessageBinary, p)
+}
+
+func (w *wsPacketConn) Close() error {
+	return w.ws.CloseNow()
+}
+
+// secureConn adapts an encrypted packet connection to an io.ReadWriteCloser.
+// Every Write emits one or more encrypted packets; every Read returns the
+// plaintext of one decrypted packet. Message sequence numbers provide unique
+// XChaCha20-Poly1305 nonces per direction.
+type secureConn struct {
+	pc     packetConn
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	readKey  [32]byte
+	writeKey [32]byte
+	maxPlain int
+
+	rmu  sync.Mutex
+	rseq uint64
+	rbuf []byte
+
+	wmu  sync.Mutex
+	wseq uint64
+	wbuf []byte
+
+	closeOnce sync.Once
+	closeErr  error
+
+	localAddr  net.Addr
+	remoteAddr net.Addr
+}
+
+func newSecureConn(pc packetConn, readKey, writeKey [32]byte, maxPlain int, local, remote net.Addr) *secureConn {
+	ctx, cancel := context.WithCancel(context.Background())
+	local = nonNilAddr(local, "local")
+	remote = nonNilAddr(remote, "remote")
+	return &secureConn{
+		pc:         pc,
+		ctx:        ctx,
+		cancel:     cancel,
+		readKey:    readKey,
+		writeKey:   writeKey,
+		maxPlain:   maxPlain,
+		localAddr:  local,
+		remoteAddr: remote,
+	}
+}
+
+func (c *secureConn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	c.rmu.Lock()
+	defer c.rmu.Unlock()
+
+	for {
+		if len(c.rbuf) > 0 {
+			n := copy(p, c.rbuf)
+			c.rbuf = c.rbuf[n:]
+			return n, nil
+		}
+
+		data, err := c.pc.ReadPacket(c.ctx)
+		if err != nil {
+			return 0, err
+		}
+
+		nonce := xnonce(c.rseq)
+		c.rseq++
+		plain, err := openXChaCha20Poly1305InPlace(&c.readKey, nonce, data, nil)
+		if err != nil {
+			_ = c.pc.Close()
+			return 0, err
+		}
+		if len(plain) == 0 {
+			continue
+		}
+		n := copy(p, plain)
+		if n < len(plain) {
+			c.rbuf = plain[n:]
+		}
+		return n, nil
+	}
+}
+
+func (c *secureConn) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+
+	total := 0
+	for total < len(p) {
+		end := total + c.maxPlain
+		if end > len(p) {
+			end = len(p)
+		}
+		chunk := p[total:end]
+		nonce := xnonce(c.wseq)
+		c.wseq++
+		ciphertext, err := sealXChaCha20Poly1305Into(c.wbuf[:0], &c.writeKey, nonce, chunk, nil)
+		if err != nil {
+			return total, err
+		}
+		c.wbuf = ciphertext
+		if err := c.pc.WritePacket(c.ctx, ciphertext); err != nil {
+			return total, err
+		}
+		total += len(chunk)
+	}
+	return total, nil
+}
+
+func (c *secureConn) Close() error {
+	c.closeOnce.Do(func() {
+		c.cancel()
+		done := make(chan error, 1)
+		go func() {
+			done <- c.pc.Close()
+		}()
+		select {
+		case err := <-done:
+			if errors.Is(err, net.ErrClosed) {
+				err = nil
+			}
+			c.closeErr = err
+		case <-time.After(packetCloseTimeout):
+			// The transport's Close is misbehaving; do not block tunnel
+			// shutdown forever on it. The close goroutine will finish when
+			// the transport does.
+			c.closeErr = nil
+		}
+	})
+	return c.closeErr
+}
+
+func (c *secureConn) LocalAddr() net.Addr  { return c.localAddr }
+func (c *secureConn) RemoteAddr() net.Addr { return c.remoteAddr }
+
+// tunnelAddr is the default net.Addr reported for tunnel connections.
+type tunnelAddr struct {
+	network string
+	address string
+}
+
+func (a tunnelAddr) Network() string {
+	if a.network == "" {
+		return "tunnel"
+	}
+	return a.network
+}
+
+func (a tunnelAddr) String() string {
+	if a.address == "" {
+		return "tunnel"
+	}
+	return a.address
+}
