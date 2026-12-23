@@ -107,6 +107,7 @@ func TestDialOptions(t *testing.T) {
 		WithHeader("X-Test", "one"),
 		WithHeader("X-Test", "two"),
 		WithHeader("Other", "v"),
+		WithUnixSocket("/tmp/tunnel.sock"),
 	)
 	// Mutating the source must not change the stored copy.
 	psk[0] = 'X'
@@ -126,6 +127,9 @@ func TestDialOptions(t *testing.T) {
 	}
 	if got := d.headers["Other"]; len(got) != 1 || got[0] != "v" {
 		t.Fatalf("headers = %#v", d.headers)
+	}
+	if d.unixSocket != "/tmp/tunnel.sock" || !d.unixSocketSet {
+		t.Fatalf("unix socket option not applied: %q %v", d.unixSocket, d.unixSocketSet)
 	}
 
 	// WithHandshakeTimeout on a nil config creates a fresh config.

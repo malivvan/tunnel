@@ -4,6 +4,7 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -29,6 +30,9 @@ func DialConn(ctx context.Context, conn io.ReadWriteCloser, rawURL string, opts 
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("tunnel: parse url: %w", err)
+	}
+	if cfg.unixSocketSet {
+		return nil, errors.New("tunnel: WithUnixSocket cannot be used with DialConn")
 	}
 	nc := NetConn(conn)
 	profile := resolveProfile(cfg.profile)

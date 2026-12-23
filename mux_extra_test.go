@@ -53,7 +53,7 @@ func TestTimeoutError(t *testing.T) {
 	if errTimeout.Error() == "" {
 		t.Fatal("empty timeout error")
 	}
-	if !errTimeout.Timeout() {
+	if !errTimeout.Timeout() || !errTimeout.Temporary() { //nolint:staticcheck // verify legacy net.Error behavior
 		t.Fatal("timeout flags not set")
 	}
 	if !errors.Is(errTimeout, os.ErrDeadlineExceeded) {

@@ -42,6 +42,7 @@ package runs directly over a tunnel.
   - [NetConn adapter](#netconn-adapter)
   - [WebSocket over an existing connection](#websocket-over-an-existing-connection)
   - [ListenAndServe convenience](#listenandserve-convenience)
+  - [Unix domain sockets](#unix-domain-sockets)
   - [binco rpc](#binco-rpc)
   - [Options reference](#options-reference)
   - [js/wasm](#jswasm)
@@ -64,6 +65,11 @@ package runs directly over a tunnel.
 - **WebSocket server without `net/http`**: `(*Server).ServeConn` upgrades raw
   connections with the internal WebSocket implementation, over raw TCP or the
   internal TLS listener.
+- **Unix domain sockets**: on platforms with Unix socket support,
+  `WithUnixSocket`/`DialUnix` connect `Dial` and `DialRPC` through a socket,
+  and `ListenAndServeUnix` or a `unix://` address serves over one. Both plain
+  `ws://` and TLS `wss://` tunnels work, and `ErrUnsupported` is returned where
+  Unix sockets are unavailable.
 - **Internal block compression**: tunnel packets are optionally compressed with
   the block codec in `internal/compress` (block level, fastest level) whenever
   that reduces their size. No other compression library is used.
@@ -446,6 +452,63 @@ if err := srv.ListenAndServe(":443", mustTLSConfig()); err != nil {
 }
 ```
 
+### Unix domain sockets
+
+On Unix-like platforms and Windows builds with Unix socket support, the same
+tunnels can run over a Unix domain socket:
+
+```go
+srv := tunnel.NewServer(
+	tunnel.WithServerConfig(tunnel.DefaultConfig()),
+	tunnel.WithServerPSK([]byte("change-me")),
+)
+// Serve plain ws:// tunnels over a socket.
+go func() {
+	if err := srv.ListenAndServeUnix("/run/tunnel.sock", nil); err != nil {
+		log.Println(err)
+	}
+}()
+
+tun, err := tunnel.Dial(ctx, "ws://tunnel.test/tunnel",
+	tunnel.WithUnixSocket("/run/tunnel.sock"),
+	tunnel.WithPSK([]byte("change-me")),
+)
+if err != nil {
+	log.Fatal(err)
+}
+defer tun.Close()
+```
+
+TLS works over Unix sockets as well by passing a `TLSConfig` to the server and
+using a `wss://` URL on the client:
+
+```go
+go func() {
+	_ = srv.ListenAndServeUnix("/run/tunnel.sock", mustTLSConfig())
+}()
+
+tun, err := tunnel.Dial(ctx, "wss://tunnel.test/tunnel",
+	tunnel.WithUnixSocket("/run/tunnel.sock"),
+	tunnel.WithProfile("chrome_150"),
+	tunnel.WithTLSConfig(&tunnel.TLSConfig{ServerName: "tunnel.test"}),
+)
+```
+
+Convenience forms are also available:
+
+```go
+go srv.ListenAndServe("unix:///run/tunnel.sock", mustTLSConfig())
+tun, err := tunnel.DialUnix(ctx, "/run/tunnel.sock", "wss://tunnel.test/tunnel")
+```
+
+The URL still supplies the WebSocket request path, `Host` header and TLS
+server name. A stale socket file left at the path is replaced on startup, an
+existing non-socket file is rejected, and the socket is removed when the
+server closes. For an already connected Unix socket, use `DialConn`,
+`NewClient`/`NewServerConn`, or `Server.ServeConn` directly. On platforms
+without Unix domain socket support these entry points return an error wrapping
+`ErrUnsupported`.
+
 ### binco rpc
 
 Serve `binco/rpc` on streams from all tunnels with `*Server` (or on streams
@@ -514,6 +577,7 @@ tunnel.WithProfile("chrome_150")    // chrome_150/chrome_133/firefox_147/safari_
 tunnel.WithInsecureSkipVerify()     // skip TLS verification (browser-managed on js/wasm)
 tunnel.WithTLSConfig(tlsConfig)     // base TLS config (browser-managed on js/wasm)
 tunnel.WithHeader(key, value)       // extra WebSocket upgrade header (repeatable; browser-managed on js/wasm)
+tunnel.WithUnixSocket(path)         // connect through a Unix domain socket (Dial/DialRPC)
 tunnel.WithHandshakeTimeout(d)      // bound the post-WebSocket handshake
 
 // Server / NewServerConn / NewTunnel options
@@ -541,8 +605,9 @@ client, tun, err := tunnel.DialRPC(ctx, "wss://example.com/tunnel", nil)
 ```
 
 The hybrid handshake, XChaCha20-Poly1305 encryption and stream multiplexing run
-unchanged in WebAssembly. `DialConn` and server methods exist with matching
-signatures and return `ErrUnsupported` on js/wasm.
+unchanged in WebAssembly. `DialConn`, `WithUnixSocket`, `ListenAndServeUnix`
+and server methods exist with matching signatures and return `ErrUnsupported`
+on js/wasm.
 
 ```sh
 GOOS=js GOARCH=wasm go build ./...
@@ -572,21 +637,26 @@ Security notes: the tunnel encryption is independent of transport TLS and can
 be authenticated further with `WithPSK`/`WithServerPSK`. A mismatched PSK
 causes packet authentication to fail on the first encrypted frame. The server
 verifies WebSocket origins by default; use `WithOriginPatterns` or
-`WithAllowAnyOrigin` to adjust that policy.
+`WithAllowAnyOrigin` to adjust that policy. Unix domain sockets carry the same
+WebSocket upgrade, hybrid handshake and encrypted tunnel layers; restrict
+access with filesystem permissions on the socket path.
 
 ## API overview
 
 | API | Purpose |
 |-----|---------|
-| `Dial(ctx, url, opts...)` | Dial a WebSocket tunnel (browser-mimicking on native platforms; native browser WebSocket on js/wasm). |
-| `DialConn(ctx, rwc, url, opts...)` | WebSocket + tunnel handshake over an existing connection (native platforms). |
+| `Dial(ctx, url, opts...)` | Dial a WebSocket tunnel over TCP, or over a Unix socket with `WithUnixSocket` (browser-mimicking on native platforms; native browser WebSocket on js/wasm). |
+| `DialUnix(ctx, socketPath, url, opts...)` | Connect to a tunnel server listening on a Unix domain socket. |
+| `DialConn(ctx, rwc, url, opts...)` | WebSocket + tunnel handshake over an existing connection, including a Unix socket connection (native platforms). |
 | `NewClient(rwc, opts...)` | Raw client tunnel over any `io.ReadWriteCloser` / `net.Conn`. |
 | `NewServerConn(rwc, opts...)` | Raw server tunnel over any `io.ReadWriteCloser` / `net.Conn`. |
 | `NewServer(opts...)` | Create a `net.Listener`-compatible tunnel server. |
 | `NetConn(rwc)` | Adapt an RWC to `net.Conn` with dynamic deadline/address support. |
 | `Tunnel.Open()` / `Tunnel.Accept()` | Open or accept a multiplexed stream (`net.Conn`). |
 | `Tunnel.Dialer()` / `DialRPC(...)` | Use a tunnel with `binco/rpc`. |
-| `Server.Serve`, `ServeConn`, `ListenAndServe` | Accept raw connections and upgrade them to tunnels. |
+| `Server.Serve`, `ServeConn`, `ListenAndServe` | Accept raw connections and upgrade them to tunnels; `ListenAndServe` also accepts `unix://` addresses. |
+| `Server.ListenAndServeUnix(path, tlsConfig)` | Listen on a Unix domain socket and serve tunnels. |
+| `WithUnixSocket(path)` | Dial option: connect `Dial`/`DialRPC` through a Unix domain socket. |
 | `Server.NewTunnel(rwc)` | Build a raw server-role tunnel with the server's configuration. |
 | `Server.Accept` / `Tunnel.Accept` | `net.Listener.Accept` over tunnel streams. |
 

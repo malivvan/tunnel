@@ -26,6 +26,12 @@
 // DialConn performs the WebSocket client handshake over one, and
 // (*Server).ServeConn accepts one on the server side.
 //
+// On platforms with Unix domain socket support, ListenAndServeUnix (or
+// ListenAndServe with a "unix://" address) serves tunnels over a Unix socket,
+// and WithUnixSocket or DialUnix makes Dial and DialRPC connect through one.
+// Both ws:// and wss:// URLs work over a Unix socket; platforms without Unix
+// socket support return ErrUnsupported.
+//
 // Heartbeats are always enabled with a minimum 10s interval so broken
 // connections and remote closure are detected promptly.
 //

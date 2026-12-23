@@ -27,7 +27,7 @@ Core components:
 - Root package files are the public API (`doc.go`, `options.go`, `dial.go`,
   `dial_conn.go`, `server.go`, `tunnel.go`, `raw.go`, `netconn.go`,
   `mux.go`, `conn.go`, `handshake.go`, `cipher.go`, `deadline.go`,
-  `rpc.go`, `tls_helpers.go`).
+  `rpc.go`, `tls_helpers.go`, `socket_unix.go`, `socket_unsupported.go`).
 - Root `*_test.go` files cover the public and internal behavior.
 - `internal/compress`: block encoder/decoder and format helpers. Keep its
   implementation independent of external modules.
@@ -60,6 +60,7 @@ GOOS=linux GOARCH=s390x go build ./...
 GOOS=linux GOARCH=arm64 go build ./...
 GOOS=darwin GOARCH=amd64 go build ./...
 GOOS=windows GOARCH=amd64 go build ./...
+GOOS=plan9 GOARCH=amd64 go build ./...
 GOOS=js GOARCH=wasm go build ./...
 ```
 
@@ -86,6 +87,13 @@ never leave them in the repository.
   order on every platform. On native platforms TLS ClientHello profiles are
   applied over the provided `TLSConfig`; on js/wasm the host browser supplies
   its native WebSocket, TLS fingerprint and headers.
+- **Unix domain sockets**: `socket_unix.go` builds on `unix || windows` and
+  implements `WithUnixSocket`, `DialUnix`, `ListenAndServeUnix` and the
+  `unix://` address form in `ListenAndServe`. `socket_unsupported.go` returns
+  errors wrapping `ErrUnsupported` elsewhere. Only remove stale paths that are
+  sockets, reject existing non-socket files, and keep the socket removed on
+  server close. Tests live in `unix_socket_test.go` and
+  `unix_socket_unix_test.go`.
 - **Error style**: exported failures use the `tunnel: ` prefix; keep sentinel
   errors wrapped with `fmt.Errorf("%w: ...", err)` so tests can use
   `errors.Is`.

@@ -23,6 +23,8 @@ type dialConfig struct {
 	insecureSkipVerify bool
 	tlsConfig          *tls.Config
 	headers            map[string][]string
+	unixSocket         string
+	unixSocketSet      bool
 }
 
 // WithConfig sets the tunnel configuration. Zero fields fall back to their
@@ -80,6 +82,19 @@ func WithHeader(key, value string) DialOption {
 			cfg.headers = make(map[string][]string)
 		}
 		cfg.headers[key] = append(cfg.headers[key], value)
+	}
+}
+
+// WithUnixSocket makes Dial and DialRPC connect through the Unix domain socket
+// at path instead of opening a TCP connection. The URL passed to Dial still
+// supplies the WebSocket request path, Host header and TLS server name, so
+// both ws:// and wss:// URLs work over the same socket. On platforms without
+// Unix domain socket support dialing fails with an error wrapping
+// ErrUnsupported.
+func WithUnixSocket(path string) DialOption {
+	return func(cfg *dialConfig) {
+		cfg.unixSocket = path
+		cfg.unixSocketSet = true
 	}
 }
 

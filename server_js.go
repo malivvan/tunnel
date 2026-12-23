@@ -22,6 +22,11 @@ func (s *Server) ListenAndServe(addr string, tlsConfig *TLSConfig) error {
 	return ErrUnsupported
 }
 
+// ListenAndServeUnix returns ErrUnsupported on js/wasm.
+func (s *Server) ListenAndServeUnix(path string, tlsConfig *TLSConfig) error {
+	return ErrUnsupported
+}
+
 // Accept returns ErrUnsupported on js/wasm.
 func (s *Server) Accept() (net.Conn, error) {
 	return nil, ErrUnsupported

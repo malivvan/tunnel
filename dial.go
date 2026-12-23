@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/textproto"
@@ -22,6 +23,9 @@ import (
 // genuine browser TLS fingerprint. The context bounds connection establishment
 // and the hybrid handshake; it does not bound the lifetime of the returned
 // tunnel.
+//
+// By default the connection is made over TCP. Use WithUnixSocket, or the
+// DialUnix helper, to connect through a Unix domain socket instead.
 func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, error) {
 	cfg := newDialConfig(opts)
 	mcfg, err := cfg.config.normalized()
@@ -32,12 +36,33 @@ func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, erro
 	if err != nil {
 		return nil, fmt.Errorf("tunnel: parse url: %w", err)
 	}
+	if cfg.unixSocketSet {
+		if err := checkUnixSocketSupport(); err != nil {
+			return nil, err
+		}
+		if cfg.unixSocket == "" {
+			return nil, errors.New("tunnel: unix socket path must not be empty")
+		}
+	}
 
 	profile := resolveProfile(cfg.profile)
 	wsOpts := &ws.DialOptions{
 		HTTPHeader:        buildHeaders(cfg, profile, u),
 		HeaderOrder:       webSocketHeaderOrder(profile),
 		NetDialTLSContext: newTLSDialContext(cfg, profile),
+	}
+	if cfg.unixSocketSet {
+		unixPath := cfg.unixSocket
+		wsOpts.NetDialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialUnixSocket(ctx, unixPath)
+		}
+		wsOpts.NetDialTLSContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			raw, err := dialUnixSocket(ctx, unixPath)
+			if err != nil {
+				return nil, err
+			}
+			return wrapTLS(ctx, raw, u.Hostname(), cfg, profile)
+		}
 	}
 
 	hsCtx := ctx
@@ -67,6 +92,17 @@ func Dial(ctx context.Context, rawURL string, opts ...DialOption) (*Tunnel, erro
 	sc := newSecureConn(pc, readKey, writeKey, mcfg.MaxMessageSize, nil, remote)
 	sess := newMuxSession(sc, mcfg, true)
 	return &Tunnel{sess: sess, conn: sc}, nil
+}
+
+// DialUnix connects to the tunnel server listening on the Unix domain socket
+// at socketPath. rawURL supplies the WebSocket request path, Host header and
+// TLS server name and must use the ws:// or wss:// scheme. It is equivalent to
+// calling Dial with WithUnixSocket(socketPath).
+func DialUnix(ctx context.Context, socketPath, rawURL string, opts ...DialOption) (*Tunnel, error) {
+	all := make([]DialOption, 0, len(opts)+1)
+	all = append(all, opts...)
+	all = append(all, WithUnixSocket(socketPath))
+	return Dial(ctx, rawURL, all...)
 }
 
 func resolveProfile(name string) profiles.ClientProfile {

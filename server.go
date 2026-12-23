@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"strings"
 
 	"github.com/malivvan/tunnel/internal/tls"
 	"github.com/malivvan/tunnel/internal/ws"
@@ -116,9 +117,35 @@ func (s *Server) Serve(ln net.Listener) error {
 }
 
 // ListenAndServe listens on addr and serves tunnels. When tlsConfig is non-nil
-// the listener is wrapped with the in-tree TLS implementation.
+// the listener is wrapped with the in-tree TLS implementation. An addr with a
+// "unix://" prefix is treated as a Unix domain socket path; any other value is
+// passed to net.Listen("tcp", addr).
 func (s *Server) ListenAndServe(addr string, tlsConfig *TLSConfig) error {
+	if strings.HasPrefix(addr, "unix://") {
+		return s.ListenAndServeUnix(strings.TrimPrefix(addr, "unix://"), tlsConfig)
+	}
 	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if tlsConfig != nil {
+		ln = tls.NewListener(ln, tlsConfig)
+	}
+	defer func() { _ = ln.Close() }()
+	return s.Serve(ln)
+}
+
+// ListenAndServeUnix listens on the Unix domain socket at path and serves
+// tunnels. When tlsConfig is non-nil the listener is wrapped with the in-tree
+// TLS implementation. A stale socket file left at path is replaced; an
+// existing non-socket file is rejected. The socket file is removed when the
+// server closes. On platforms without Unix domain socket support the call
+// returns an error wrapping ErrUnsupported.
+func (s *Server) ListenAndServeUnix(path string, tlsConfig *TLSConfig) error {
+	if s.cfgErr != nil {
+		return s.cfgErr
+	}
+	ln, err := listenUnixSocket(path)
 	if err != nil {
 		return err
 	}

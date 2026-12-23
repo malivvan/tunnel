@@ -7,9 +7,10 @@ import (
 	"sync"
 )
 
-// ErrUnsupported is returned by server methods on js/wasm, where a browser
-// cannot accept incoming connections.
-var ErrUnsupported = errors.New("tunnel: not supported on js/wasm")
+// ErrUnsupported is returned by operations that are not supported on the
+// current platform, such as server methods on js/wasm or Unix sockets on
+// platforms without Unix domain socket support.
+var ErrUnsupported = errors.New("tunnel: not supported on this platform")
 
 // Server accepts WebSocket tunnel connections from a raw net.Listener
 // without importing net/http, and exposes the multiplexed streams through the
